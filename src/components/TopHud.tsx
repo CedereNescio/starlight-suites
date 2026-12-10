@@ -1,6 +1,7 @@
 import React from 'react';
 import { Settings, Zap, Star, Check } from 'lucide-react';
 import { GameState } from '../game/types';
+import { ROOM_LIST } from '../game/data';
 import { getUniqueOpenRoomTypes, isPowerSurgeActive } from '../game/store';
 
 interface TopHudProps {
@@ -55,7 +56,9 @@ export const TopHud: React.FC<TopHudProps> = ({
         title="Unique room types built (Variety Bonus)"
       >
         <Star className="w-3.5 h-3.5 fill-[#F59E0B] text-[#2D1E1A] stroke-[2.5]" />
-        <span className="font-display font-bold text-xs text-[#2D1E1A]">{uniqueCount}/10</span>
+        <span className="font-display font-bold text-xs text-[#2D1E1A]">
+          {uniqueCount}/{ROOM_LIST.length}
+        </span>
       </div>
 
       {/* Gold Bars Counter */}

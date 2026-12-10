@@ -66,7 +66,7 @@ export const BuildMenuModal: React.FC<BuildMenuModalProps> = ({
                 : 'bg-[#FFF8EB] text-[#2D1E1A]'
             }`}
           >
-            Suites (8)
+            Suites ({SUITE_LIST.length})
           </button>
           <button
             type="button"
@@ -78,7 +78,7 @@ export const BuildMenuModal: React.FC<BuildMenuModalProps> = ({
                 : 'bg-[#FFF8EB] text-[#2D1E1A]'
             }`}
           >
-            Attractions (2)
+            Attractions ({ATTRACTION_LIST.length})
           </button>
         </div>
 

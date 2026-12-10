@@ -12,7 +12,11 @@ export type VibeTag =
   | 'Glam'
   | 'Music'
   | 'Foodie'
-  | 'Cafe';
+  | 'Cafe'
+  | 'Cozy'
+  | 'Quirky'
+  | 'SciFi'
+  | 'Fantasy';
 
 export type RoomKind = 'suite' | 'attraction';
 
@@ -26,7 +30,14 @@ export type RoomId =
   | 'test_kitchen'
   | 'diamond_vault'
   | 'central_perkup'
-  | 'neon_bowling';
+  | 'neon_bowling'
+  | 'almonds_cat_cafe'
+  | 'pops_junk_room'
+  | 'greendale_study'
+  | 'vault_shelter'
+  | 'outlaw_camp'
+  | 'mustang_canyon'
+  | 'dragonborn_hall';
 
 export type VipId =
   | 'pedro'
@@ -38,7 +49,8 @@ export type VipId =
   | 'taylor'
   | 'melanie'
   | 'gordon'
-  | 'dolly';
+  | 'dolly'
+  | 'pops';
 
 export interface RoomDefinition {
   id: RoomId;
@@ -211,6 +223,7 @@ export interface GameState {
   rooms: RoomInstance[];
   discoveredVips: VipId[];
   unseenVipIds: VipId[];
+  recruitedCameos: string[];
   activeVip: ActiveVipVisit | null;
   activeBurglar: ActiveBurglar | null;
   activeStreetEvents: Partial<Record<HotelId, ActiveStreetEvent | null>>;

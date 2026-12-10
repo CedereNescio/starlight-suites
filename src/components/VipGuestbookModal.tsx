@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { X, Star, Sparkles, CheckCircle2, Lock } from 'lucide-react';
 import { GameState, VipDefinition } from '../game/types';
-import { VIP_LIST, assetUrl } from '../game/data';
+import { ROOM_LIST, VIP_LIST, VIP_RENT_BONUS_PCT, assetUrl } from '../game/data';
 import { ART_ASSETS_READY } from '../game/artConfig';
 import { getUniqueOpenRoomTypes } from '../game/store';
 import { getVarietySpawnChanceBonus, isVipEligible } from '../game/vipLogic';
+
+type VipFilter = 'all' | 'unlocked' | 'locked';
 
 interface VipGuestbookModalProps {
   state: GameState;
@@ -13,10 +15,22 @@ interface VipGuestbookModalProps {
 
 export const VipGuestbookModal: React.FC<VipGuestbookModalProps> = ({ state, onClose }) => {
   const [selectedVip, setSelectedVip] = useState<VipDefinition | null>(null);
+  const [filter, setFilter] = useState<VipFilter>('all');
   const discoveredSet = new Set(state.discoveredVips);
   const uniqueCount = getUniqueOpenRoomTypes(state).size;
   const varietyBonus = getVarietySpawnChanceBonus(state);
-  const rentBonus = state.discoveredVips.length * 5;
+  const rentBonus = state.discoveredVips.length * VIP_RENT_BONUS_PCT;
+  const totalVips = VIP_LIST.length;
+  const totalRooms = ROOM_LIST.length;
+  const unlockedCount = state.discoveredVips.length;
+  const lockedCount = Math.max(0, totalVips - unlockedCount);
+
+  const filteredVips = VIP_LIST.filter((vip) => {
+    const isUnlocked = discoveredSet.has(vip.id);
+    if (filter === 'unlocked') return isUnlocked;
+    if (filter === 'locked') return !isUnlocked;
+    return true;
+  });
 
   return (
     <div
@@ -39,7 +53,7 @@ export const VipGuestbookModal: React.FC<VipGuestbookModalProps> = ({ state, onC
                 VIP Guestbook
               </h2>
               <p className="text-[11px] font-extrabold text-[#FEF08A]">
-                {state.discoveredVips.length}/10 Celebrities • +{rentBonus}% Global Rent
+                {unlockedCount}/{totalVips} Celebrities • +{rentBonus}% Global Rent
               </p>
             </div>
           </div>
@@ -59,17 +73,44 @@ export const VipGuestbookModal: React.FC<VipGuestbookModalProps> = ({ state, onC
           <div className="flex items-center justify-between text-xs font-black text-[#2D1E1A] mb-1">
             <span className="flex items-center gap-1">
               <Sparkles className="w-3.5 h-3.5 fill-[#F59E0B]" />
-              Hotel Variety Meter ({uniqueCount}/10 unique rooms)
+              Hotel Variety Meter ({uniqueCount}/{totalRooms} unique rooms)
             </span>
             <span className="text-[#15803D]">+{varietyBonus}% VIP Luck</span>
           </div>
           <div className="w-full h-3 bg-[#2D1E1A] rounded-full p-0.5">
             <div
               className="h-full bg-gradient-to-r from-[#F59E0B] via-[#FACC15] to-[#22C55E] rounded-full transition-all"
-              style={{ width: `${(uniqueCount / 10) * 100}%` }}
+              style={{ width: `${Math.min(100, (uniqueCount / totalRooms) * 100)}%` }}
             />
           </div>
         </div>
+
+        {/* Filter Pills (shown in grid view) */}
+        {!selectedVip && (
+          <div className="grid grid-cols-3 gap-2 px-3 pt-2.5 pb-1 bg-[#FFF8EB]">
+            {(
+              [
+                { id: 'all', label: `All (${totalVips})` },
+                { id: 'unlocked', label: `Unlocked (${unlockedCount})` },
+                { id: 'locked', label: `Locked (${lockedCount})` },
+              ] as const
+            ).map((pill) => (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() => setFilter(pill.id)}
+                data-testid={`guestbook-filter-${pill.id}`}
+                className={`min-h-[44px] px-2 rounded-xl font-display font-bold text-xs cartoon-border-sm cursor-pointer transition-colors ${
+                  filter === pill.id
+                    ? 'bg-[#EF4444] text-white'
+                    : 'bg-white text-[#2D1E1A]'
+                }`}
+              >
+                {pill.label}
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Selected VIP Detail Drawer or 2-Column Grid */}
         {selectedVip ? (
@@ -77,7 +118,7 @@ export const VipGuestbookModal: React.FC<VipGuestbookModalProps> = ({ state, onC
             <button
               type="button"
               onClick={() => setSelectedVip(null)}
-              className="mb-3 px-3 py-1.5 rounded-xl bg-[#FDE68A] cartoon-border-sm font-display font-bold text-xs cursor-pointer"
+              className="mb-3 min-h-[44px] px-3 py-1.5 rounded-xl bg-[#FDE68A] cartoon-border-sm font-display font-bold text-xs cursor-pointer"
             >
               ← Back to All VIPs
             </button>
@@ -145,77 +186,85 @@ export const VipGuestbookModal: React.FC<VipGuestbookModalProps> = ({ state, onC
             </div>
           </div>
         ) : (
-          <div className="flex-1 overflow-y-auto p-3 grid grid-cols-2 gap-2.5">
-            {VIP_LIST.map((vip) => {
-              const unlocked = discoveredSet.has(vip.id);
-              const eligible = isVipEligible(state, vip.id);
+          <div className="flex-1 overflow-y-auto p-3 grid grid-cols-2 gap-2.5 content-start">
+            {filteredVips.length === 0 ? (
+              <div className="col-span-2 py-8 text-center text-xs font-extrabold text-[#6B4F44]">
+                {filter === 'unlocked'
+                  ? 'No celebrities discovered yet—build themed rooms to attract your first VIP!'
+                  : 'You discovered every single celebrity!'}
+              </div>
+            ) : (
+              filteredVips.map((vip) => {
+                const unlocked = discoveredSet.has(vip.id);
+                const eligible = isVipEligible(state, vip.id);
 
-              return (
-                <button
-                  key={vip.id}
-                  type="button"
-                  onClick={() => setSelectedVip(vip)}
-                  data-testid={`guestbook-card-${vip.id}`}
-                  data-unlocked={unlocked ? 'true' : 'false'}
-                  className={`relative flex flex-col items-center text-center rounded-2xl p-2.5 cartoon-border-sm cursor-pointer transition-transform active:scale-[0.98] ${
-                    unlocked
-                      ? 'bg-white'
-                      : eligible
-                        ? 'bg-[#FEF9C3]'
-                        : 'bg-[#F3F4F6]'
-                  }`}
-                >
-                  {/* Status Badge */}
-                  <div className="absolute top-1.5 right-1.5">
-                    {unlocked ? (
-                      <CheckCircle2 className="w-4 h-4 fill-[#22C55E] text-[#2D1E1A]" />
-                    ) : eligible ? (
-                      <span className="bg-[#FACC15] border border-[#2D1E1A] rounded-full px-1.5 py-0.5 text-[8px] font-black text-[#2D1E1A]">
-                        READY!
-                      </span>
-                    ) : (
-                      <Lock className="w-3.5 h-3.5 text-[#6B7280]" />
-                    )}
-                  </div>
-
-                  {/* Portrait / Silhouette */}
-                  <div
-                    className="w-20 h-20 rounded-xl border-2 border-[#2D1E1A] flex items-center justify-center overflow-hidden mb-1.5"
-                    style={{
-                      backgroundColor: unlocked ? `${vip.accentColor}45` : '#E5E7EB',
-                    }}
+                return (
+                  <button
+                    key={vip.id}
+                    type="button"
+                    onClick={() => setSelectedVip(vip)}
+                    data-testid={`guestbook-card-${vip.id}`}
+                    data-unlocked={unlocked ? 'true' : 'false'}
+                    className={`relative flex flex-col items-center text-center rounded-2xl p-2.5 cartoon-border-sm cursor-pointer transition-transform active:scale-[0.98] ${
+                      unlocked
+                        ? 'bg-white'
+                        : eligible
+                          ? 'bg-[#FEF9C3]'
+                          : 'bg-[#F3F4F6]'
+                    }`}
                   >
-                    {ART_ASSETS_READY ? (
-                      <img
-                        src={assetUrl(vip.assetFile)}
-                        alt={unlocked ? vip.name : 'Locked VIP'}
-                        className={`h-[72px] w-auto object-contain ${
-                          unlocked ? '' : 'brightness-0 opacity-75'
-                        }`}
-                      />
+                    {/* Status Badge */}
+                    <div className="absolute top-1.5 right-1.5">
+                      {unlocked ? (
+                        <CheckCircle2 className="w-4 h-4 fill-[#22C55E] text-[#2D1E1A]" />
+                      ) : eligible ? (
+                        <span className="bg-[#FACC15] border border-[#2D1E1A] rounded-full px-1.5 py-0.5 text-[8px] font-black text-[#2D1E1A]">
+                          READY!
+                        </span>
+                      ) : (
+                        <Lock className="w-3.5 h-3.5 text-[#6B7280]" />
+                      )}
+                    </div>
+
+                    {/* Portrait / Silhouette */}
+                    <div
+                      className="w-20 h-20 rounded-xl border-2 border-[#2D1E1A] flex items-center justify-center overflow-hidden mb-1.5"
+                      style={{
+                        backgroundColor: unlocked ? `${vip.accentColor}45` : '#E5E7EB',
+                      }}
+                    >
+                      {ART_ASSETS_READY ? (
+                        <img
+                          src={assetUrl(vip.assetFile)}
+                          alt={unlocked ? vip.name : 'Locked VIP'}
+                          className={`h-[72px] w-auto object-contain ${
+                            unlocked ? '' : 'brightness-0 opacity-75'
+                          }`}
+                        />
+                      ) : (
+                        <span className={`text-4xl ${unlocked ? '' : 'brightness-0 opacity-60'}`}>
+                          {vip.emoji}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="font-display font-bold text-xs text-[#2D1E1A] leading-tight">
+                      {unlocked ? vip.name : '???'}
+                    </div>
+
+                    {unlocked ? (
+                      <p className="text-[10px] font-bold text-[#6B4F44] leading-snug mt-1 italic">
+                        "{vip.reviewQuote}"
+                      </p>
                     ) : (
-                      <span className={`text-4xl ${unlocked ? '' : 'brightness-0 opacity-60'}`}>
-                        {vip.emoji}
-                      </span>
+                      <p className="text-[10px] font-bold text-[#5C4033] leading-snug mt-1">
+                        {vip.wishlistText}
+                      </p>
                     )}
-                  </div>
-
-                  <div className="font-display font-bold text-xs text-[#2D1E1A] leading-tight">
-                    {unlocked ? vip.name : '???'}
-                  </div>
-
-                  {unlocked ? (
-                    <p className="text-[10px] font-bold text-[#6B4F44] leading-snug mt-1 italic">
-                      "{vip.reviewQuote}"
-                    </p>
-                  ) : (
-                    <p className="text-[10px] font-bold text-[#5C4033] leading-snug mt-1">
-                      {vip.wishlistText}
-                    </p>
-                  )}
-                </button>
-              );
-            })}
+                  </button>
+                );
+              })
+            )}
           </div>
         )}
       </div>

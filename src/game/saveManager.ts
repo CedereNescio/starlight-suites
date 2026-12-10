@@ -11,11 +11,13 @@ import {
   VipId,
 } from './types';
 
-export const CURRENT_SAVE_VERSION = 3;
+export const CURRENT_SAVE_VERSION = 4;
+export const SAVE_KEY_V4 = 'starlight_suites_save_v4';
 export const SAVE_KEY_V3 = 'starlight_suites_save_v3';
 export const SAVE_KEY_V2 = 'starlight_suites_save_v2';
 export const SAVE_KEY_V1 = 'starlight_suites_save_v1';
 export const SAVE_KEY_BACKUP = 'starlight_suites_save_raw_backup';
+const SAVE_CODE_PREFIX_V4 = 'SS4:';
 const SAVE_CODE_PREFIX_V3 = 'SS3:';
 const SAVE_CODE_PREFIX_V2 = 'SS2:';
 
@@ -39,6 +41,7 @@ function safeSetItem(key: string, value: string): boolean {
 
 export function getRawSaveForRecovery(): string {
   return (
+    safeGetItem(SAVE_KEY_V4) ||
     safeGetItem(SAVE_KEY_V3) ||
     safeGetItem(SAVE_KEY_V2) ||
     safeGetItem(SAVE_KEY_V1) ||
@@ -78,6 +81,7 @@ export function createInitialState(): GameState {
     rooms: [],
     discoveredVips: [],
     unseenVipIds: [],
+    recruitedCameos: [],
     activeVip: null,
     activeBurglar: null,
     activeStreetEvents: {},
@@ -187,6 +191,13 @@ export function migrateSaveData(raw: unknown): GameState | null {
   const rooms = sanitizeRooms(parsed.rooms);
   const discoveredVips = sanitizeVipList(parsed.discoveredVips);
   const unseenVipIds = sanitizeVipList(parsed.unseenVipIds);
+  const recruitedCameos = Array.isArray(parsed.recruitedCameos)
+    ? Array.from(
+        new Set(
+          parsed.recruitedCameos.filter((c): c is string => typeof c === 'string' && c.length > 0)
+        )
+      )
+    : [];
 
   const activeViewCandidate = parsed.activeView as PropertyId;
   const activeView: PropertyId = VALID_VIEWS.has(activeViewCandidate)
@@ -242,6 +253,7 @@ export function migrateSaveData(raw: unknown): GameState | null {
     rooms,
     discoveredVips,
     unseenVipIds,
+    recruitedCameos,
     activeVip,
     activeBurglar,
     activeStreetEvents,
@@ -258,16 +270,31 @@ export function migrateSaveData(raw: unknown): GameState | null {
 
 export function loadSavedState(): { state: GameState; migratedFromLegacy: boolean } {
   try {
-    const rawV3 = safeGetItem(SAVE_KEY_V3);
-    if (rawV3) {
+    const rawV4 = safeGetItem(SAVE_KEY_V4);
+    if (rawV4) {
       try {
-        const parsed = JSON.parse(rawV3);
+        const parsed = JSON.parse(rawV4);
         const migrated = migrateSaveData(parsed);
         if (migrated) {
           return { state: migrated, migratedFromLegacy: false };
         }
       } catch {
-        safeSetItem(SAVE_KEY_BACKUP, rawV3);
+        safeSetItem(SAVE_KEY_BACKUP, rawV4);
+      }
+    }
+
+    const rawV3 = safeGetItem(SAVE_KEY_V3);
+    if (rawV3) {
+      safeSetItem(SAVE_KEY_BACKUP, rawV3);
+      try {
+        const parsed = JSON.parse(rawV3);
+        const migrated = migrateSaveData(parsed);
+        if (migrated) {
+          persistState(migrated);
+          return { state: migrated, migratedFromLegacy: true };
+        }
+      } catch {
+        // Fall through to v2
       }
     }
 
@@ -314,7 +341,7 @@ export function persistState(state: GameState): boolean {
       version: CURRENT_SAVE_VERSION,
       lastSavedAt: Date.now(),
     };
-    return safeSetItem(SAVE_KEY_V3, JSON.stringify(payload));
+    return safeSetItem(SAVE_KEY_V4, JSON.stringify(payload));
   } catch {
     return false;
   }
@@ -323,6 +350,7 @@ export function persistState(state: GameState): boolean {
 export function clearAllSaves(): void {
   try {
     if (typeof localStorage === 'undefined') return;
+    localStorage.removeItem(SAVE_KEY_V4);
     localStorage.removeItem(SAVE_KEY_V3);
     localStorage.removeItem(SAVE_KEY_V2);
     localStorage.removeItem(SAVE_KEY_V1);
@@ -345,7 +373,7 @@ export function exportSaveCode(state: GameState): string {
   for (let i = 0; i < bytes.length; i++) {
     binary += String.fromCharCode(bytes[i]);
   }
-  return SAVE_CODE_PREFIX_V3 + btoa(binary);
+  return SAVE_CODE_PREFIX_V4 + btoa(binary);
 }
 
 export function importSaveCode(
@@ -357,31 +385,25 @@ export function importSaveCode(
   }
   try {
     let jsonStr: string;
-    if (trimmed.startsWith(SAVE_CODE_PREFIX_V3)) {
-      const b64 = trimmed.slice(SAVE_CODE_PREFIX_V3.length);
+    const decodeBase64 = (b64: string): string => {
       const binary = atob(b64);
       const bytes = new Uint8Array(binary.length);
       for (let i = 0; i < binary.length; i++) {
         bytes[i] = binary.charCodeAt(i);
       }
-      jsonStr = new TextDecoder().decode(bytes);
+      return new TextDecoder().decode(bytes);
+    };
+
+    if (trimmed.startsWith(SAVE_CODE_PREFIX_V4)) {
+      jsonStr = decodeBase64(trimmed.slice(SAVE_CODE_PREFIX_V4.length));
+    } else if (trimmed.startsWith(SAVE_CODE_PREFIX_V3)) {
+      jsonStr = decodeBase64(trimmed.slice(SAVE_CODE_PREFIX_V3.length));
     } else if (trimmed.startsWith(SAVE_CODE_PREFIX_V2)) {
-      const b64 = trimmed.slice(SAVE_CODE_PREFIX_V2.length);
-      const binary = atob(b64);
-      const bytes = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i++) {
-        bytes[i] = binary.charCodeAt(i);
-      }
-      jsonStr = new TextDecoder().decode(bytes);
+      jsonStr = decodeBase64(trimmed.slice(SAVE_CODE_PREFIX_V2.length));
     } else if (trimmed.startsWith('{')) {
       jsonStr = trimmed;
     } else {
-      const binary = atob(trimmed);
-      const bytes = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i++) {
-        bytes[i] = binary.charCodeAt(i);
-      }
-      jsonStr = new TextDecoder().decode(bytes);
+      jsonStr = decodeBase64(trimmed);
     }
 
     const parsed = JSON.parse(jsonStr);

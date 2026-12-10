@@ -9,6 +9,7 @@ import {
   RUSH_BOOST_DURATION_MS,
   STAR_RENT_MULTIPLIER,
   STREET_EVENTS,
+  VIP_RENT_BONUS_PCT,
   VIPS,
   getExtraFloorCost,
   getUpgradeCost,
@@ -112,7 +113,7 @@ export function getUniqueOpenRoomTypes(state: GameState): Set<RoomId> {
 export function getRoomRentPayout(state: GameState, room: RoomInstance): number {
   const def = ROOMS[room.roomId];
   const starMult = STAR_RENT_MULTIPLIER[room.star];
-  const vipMult = 1 + state.discoveredVips.length * 0.05;
+  const vipMult = 1 + state.discoveredVips.length * (VIP_RENT_BONUS_PCT / 100);
   const eventMult = getStreetEventRentMult(state, room.hotelId);
   return Math.round(def.baseRent * starMult * vipMult * eventMult);
 }

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Star, Zap, Flame } from 'lucide-react';
 import { GameState } from '../game/types';
+import { VIP_LIST } from '../game/data';
 import { isPowerSurgeActive, isRushBoostActive } from '../game/store';
 import { formatCountdown } from './TopHud';
 
@@ -35,7 +36,7 @@ export const LeftDock: React.FC<LeftDockProps> = ({
       >
         <Star className="w-5 h-5 fill-[#FDE047] text-[#2D1E1A] stroke-[2.5]" />
         <span className="font-display font-bold text-[10px] text-white leading-none mt-0.5 text-stroke-sm">
-          {state.discoveredVips.length}/10
+          {state.discoveredVips.length}/{VIP_LIST.length}
         </span>
         {hasNotification && (
           <span className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-[#FDE047] border-2 border-[#2D1E1A] animate-bounce" />
