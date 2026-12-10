@@ -1,11 +1,23 @@
-import { HOTELS, MAX_EXTRA_FLOORS, ROOMS, VIPS } from './data';
-import { GameState, HotelId, PropertyId, RoomId, RoomInstance, RoomState, VipId } from './types';
+import { HOTELS, MAX_EXTRA_FLOORS, ROOMS, STREET_EVENTS, VIPS } from './data';
+import {
+  ActiveStreetEvent,
+  GameState,
+  HotelId,
+  PropertyId,
+  RoomId,
+  RoomInstance,
+  RoomState,
+  StreetEventId,
+  VipId,
+} from './types';
 
-export const CURRENT_SAVE_VERSION = 2;
+export const CURRENT_SAVE_VERSION = 3;
+export const SAVE_KEY_V3 = 'starlight_suites_save_v3';
 export const SAVE_KEY_V2 = 'starlight_suites_save_v2';
 export const SAVE_KEY_V1 = 'starlight_suites_save_v1';
 export const SAVE_KEY_BACKUP = 'starlight_suites_save_raw_backup';
-const SAVE_CODE_PREFIX = 'SS2:';
+const SAVE_CODE_PREFIX_V3 = 'SS3:';
+const SAVE_CODE_PREFIX_V2 = 'SS2:';
 
 function safeGetItem(key: string): string | null {
   try {
@@ -27,6 +39,7 @@ function safeSetItem(key: string, value: string): boolean {
 
 export function getRawSaveForRecovery(): string {
   return (
+    safeGetItem(SAVE_KEY_V3) ||
     safeGetItem(SAVE_KEY_V2) ||
     safeGetItem(SAVE_KEY_V1) ||
     safeGetItem(SAVE_KEY_BACKUP) ||
@@ -67,10 +80,11 @@ export function createInitialState(): GameState {
     unseenVipIds: [],
     activeVip: null,
     activeBurglar: null,
+    activeStreetEvents: {},
     powerSurgeUntil: 0,
     rushBoostUntil: 0,
     chanceCardReady: false,
-    nextChanceCardAt: now + 180000 + Math.floor(Math.random() * 120000),
+    nextChanceCardAt: now + 240000 + Math.floor(Math.random() * 120000), // 4-6 minutes
     muted: false,
     lastSavedAt: now,
     totalRentCollected: 0,
@@ -130,9 +144,29 @@ function sanitizeVipList(rawList: unknown): VipId[] {
   return Array.from(unique);
 }
 
+function sanitizeStreetEvents(
+  rawEvents: unknown,
+  now: number
+): Partial<Record<HotelId, ActiveStreetEvent | null>> {
+  const result: Partial<Record<HotelId, ActiveStreetEvent | null>> = {};
+  if (!rawEvents || typeof rawEvents !== 'object') return result;
+  const obj = rawEvents as Record<string, unknown>;
+  for (const hotelId of ['sunset_inn', 'grand_palace'] as HotelId[]) {
+    const ev = obj[hotelId];
+    if (!ev || typeof ev !== 'object') continue;
+    const rec = ev as Record<string, unknown>;
+    const id = rec.id as StreetEventId;
+    const endsAt = clampNumber(rec.endsAt, 0, 0);
+    if (id in STREET_EVENTS && endsAt > now) {
+      result[hotelId] = { id, hotelId, endsAt };
+    }
+  }
+  return result;
+}
+
 /**
- * Non-destructive migrator that upgrades v1.0 saves (saveVersion undefined / version: 1)
- * and validates v2 saves without ever wiping existing player progress.
+ * Non-destructive migrator that upgrades v1.0, v1.1 (v2), and v1.2 (v3) saves
+ * without ever wiping existing player progress.
  */
 export function migrateSaveData(raw: unknown): GameState | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -159,7 +193,6 @@ export function migrateSaveData(raw: unknown): GameState | null {
     ? activeViewCandidate
     : base.activeView;
 
-  // Validate active VIP / Burglar still reference existing rooms & are unexpired
   const roomUids = new Set(rooms.map((r) => r.uid));
   const rawVip = parsed.activeVip as GameState['activeVip'] | undefined;
   const activeVip =
@@ -182,6 +215,7 @@ export function migrateSaveData(raw: unknown): GameState | null {
       ? rawBurglar
       : null;
 
+  const activeStreetEvents = sanitizeStreetEvents(parsed.activeStreetEvents, now);
   const powerSurgeUntil = clampNumber(parsed.powerSurgeUntil, 0, 0);
   const rushBoostUntil = clampNumber(parsed.rushBoostUntil, 0, 0);
   const nextChanceCardAt =
@@ -210,6 +244,7 @@ export function migrateSaveData(raw: unknown): GameState | null {
     unseenVipIds,
     activeVip,
     activeBurglar,
+    activeStreetEvents,
     powerSurgeUntil: powerSurgeUntil > now ? powerSurgeUntil : 0,
     rushBoostUntil: rushBoostUntil > now ? rushBoostUntil : 0,
     chanceCardReady: Boolean(parsed.chanceCardReady),
@@ -221,42 +256,54 @@ export function migrateSaveData(raw: unknown): GameState | null {
   };
 }
 
-export function loadSavedState(): { state: GameState; migratedFromV1: boolean } {
+export function loadSavedState(): { state: GameState; migratedFromLegacy: boolean } {
   try {
+    const rawV3 = safeGetItem(SAVE_KEY_V3);
+    if (rawV3) {
+      try {
+        const parsed = JSON.parse(rawV3);
+        const migrated = migrateSaveData(parsed);
+        if (migrated) {
+          return { state: migrated, migratedFromLegacy: false };
+        }
+      } catch {
+        safeSetItem(SAVE_KEY_BACKUP, rawV3);
+      }
+    }
+
     const rawV2 = safeGetItem(SAVE_KEY_V2);
     if (rawV2) {
+      safeSetItem(SAVE_KEY_BACKUP, rawV2);
       try {
         const parsed = JSON.parse(rawV2);
         const migrated = migrateSaveData(parsed);
         if (migrated) {
-          return { state: migrated, migratedFromV1: false };
+          persistState(migrated);
+          return { state: migrated, migratedFromLegacy: true };
         }
       } catch {
-        // Preserve unparseable raw v2 in backup key before trying v1 fallback
-        safeSetItem(SAVE_KEY_BACKUP, rawV2);
+        // Fall through to v1
       }
     }
 
     const rawV1 = safeGetItem(SAVE_KEY_V1);
     if (rawV1) {
-      // Preserve untouched raw v1 backup in secondary key
       safeSetItem(SAVE_KEY_BACKUP, rawV1);
       try {
         const parsed = JSON.parse(rawV1);
         const migrated = migrateSaveData(parsed);
         if (migrated) {
-          // Immediately persist upgraded v2 copy without deleting v1 or backup
           persistState(migrated);
-          return { state: migrated, migratedFromV1: true };
+          return { state: migrated, migratedFromLegacy: true };
         }
       } catch {
-        // Keep raw backup intact and fall through cleanly
+        // Keep raw backup intact
       }
     }
   } catch {
-    // Fall through to initial state on unexpected storage errors
+    // Fall through cleanly
   }
-  return { state: createInitialState(), migratedFromV1: false };
+  return { state: createInitialState(), migratedFromLegacy: false };
 }
 
 export function persistState(state: GameState): boolean {
@@ -267,7 +314,7 @@ export function persistState(state: GameState): boolean {
       version: CURRENT_SAVE_VERSION,
       lastSavedAt: Date.now(),
     };
-    return safeSetItem(SAVE_KEY_V2, JSON.stringify(payload));
+    return safeSetItem(SAVE_KEY_V3, JSON.stringify(payload));
   } catch {
     return false;
   }
@@ -275,8 +322,11 @@ export function persistState(state: GameState): boolean {
 
 export function clearAllSaves(): void {
   try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.removeItem(SAVE_KEY_V3);
     localStorage.removeItem(SAVE_KEY_V2);
     localStorage.removeItem(SAVE_KEY_V1);
+    localStorage.removeItem(SAVE_KEY_BACKUP);
   } catch {
     // Ignore storage errors
   }
@@ -295,7 +345,7 @@ export function exportSaveCode(state: GameState): string {
   for (let i = 0; i < bytes.length; i++) {
     binary += String.fromCharCode(bytes[i]);
   }
-  return SAVE_CODE_PREFIX + btoa(binary);
+  return SAVE_CODE_PREFIX_V3 + btoa(binary);
 }
 
 export function importSaveCode(
@@ -307,8 +357,16 @@ export function importSaveCode(
   }
   try {
     let jsonStr: string;
-    if (trimmed.startsWith(SAVE_CODE_PREFIX)) {
-      const b64 = trimmed.slice(SAVE_CODE_PREFIX.length);
+    if (trimmed.startsWith(SAVE_CODE_PREFIX_V3)) {
+      const b64 = trimmed.slice(SAVE_CODE_PREFIX_V3.length);
+      const binary = atob(b64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      jsonStr = new TextDecoder().decode(bytes);
+    } else if (trimmed.startsWith(SAVE_CODE_PREFIX_V2)) {
+      const b64 = trimmed.slice(SAVE_CODE_PREFIX_V2.length);
       const binary = atob(b64);
       const bytes = new Uint8Array(binary.length);
       for (let i = 0; i < binary.length; i++) {
@@ -318,7 +376,6 @@ export function importSaveCode(
     } else if (trimmed.startsWith('{')) {
       jsonStr = trimmed;
     } else {
-      // Try raw base64 fallback
       const binary = atob(trimmed);
       const bytes = new Uint8Array(binary.length);
       for (let i = 0; i < binary.length; i++) {

@@ -56,6 +56,7 @@ export interface RoomDefinition {
   accentBorder: string;
   emoji: string;
   assetFile: string;
+  foregroundAssetFile: string;
 }
 
 export interface HotelDefinition {
@@ -68,6 +69,8 @@ export interface HotelDefinition {
   skyGradient: string;
   lobbyColor: string;
   assetFile: string;
+  lobbyAssetFile: string;
+  bellhopAssetFile: string;
 }
 
 export interface VipRequirement {
@@ -172,6 +175,29 @@ export interface OfflineEarningsReport {
   cashEarned: number;
 }
 
+export type StreetEventId = 'food_truck' | 'ice_cream' | 'photo_op';
+
+export interface StreetEventDefinition {
+  id: StreetEventId;
+  name: string;
+  shortName: string;
+  description: string;
+  benefitBadge: string;
+  costGold: number;
+  durationMs: number;
+  rentBonusPct: number; // e.g., 30 for +30%
+  vipChanceBonusPct: number; // e.g., 50 for +50%
+  extraTraffic: boolean;
+  assetFile: string;
+  accentBg: string;
+}
+
+export interface ActiveStreetEvent {
+  id: StreetEventId;
+  hotelId: HotelId;
+  endsAt: number;
+}
+
 export interface GameState {
   saveVersion: number;
   version: number; // kept in sync with saveVersion for backward compatibility
@@ -187,6 +213,7 @@ export interface GameState {
   unseenVipIds: VipId[];
   activeVip: ActiveVipVisit | null;
   activeBurglar: ActiveBurglar | null;
+  activeStreetEvents: Partial<Record<HotelId, ActiveStreetEvent | null>>;
   powerSurgeUntil: number; // epoch ms, 0 if inactive
   rushBoostUntil: number; // epoch ms, 0 if inactive
   chanceCardReady: boolean;

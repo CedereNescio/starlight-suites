@@ -11,9 +11,17 @@ import {
   Flame,
 } from 'lucide-react';
 import { GameState, RoomInstance } from '../game/types';
-import { ROOMS, VIPS, assetUrl } from '../game/data';
+import { GUEST_SPRITE_FILES, ROOMS, VIPS, assetUrl } from '../game/data';
 import { ART_ASSETS_READY } from '../game/artConfig';
 import { getRoomRentPayout, isPowerSurgeActive } from '../game/store';
+
+function pickRoomGuestFile(uid: string, offset = 0): string {
+  let hash = 0;
+  for (let i = 0; i < uid.length; i++) {
+    hash = (hash * 31 + uid.charCodeAt(i)) >>> 0;
+  }
+  return GUEST_SPRITE_FILES[(hash + offset) % GUEST_SPRITE_FILES.length];
+}
 
 interface RoomSlotCardProps {
   state: GameState;
@@ -27,6 +35,7 @@ interface RoomSlotCardProps {
   onAdvanceRoom: (room: RoomInstance, e: React.MouseEvent) => void;
   onCollectRent: (room: RoomInstance, e: React.MouseEvent) => void;
   onInspectRoom: (room: RoomInstance) => void;
+  onZoomRoom?: (room: RoomInstance) => void;
   onTapVip?: (room: RoomInstance, e: React.MouseEvent) => void;
   onTapBurglar?: (room: RoomInstance, e: React.MouseEvent) => void;
   onTapRoomFire?: (room: RoomInstance, e: React.MouseEvent) => void;
@@ -44,6 +53,7 @@ export const RoomSlotCard: React.FC<RoomSlotCardProps> = ({
   onAdvanceRoom,
   onCollectRent,
   onInspectRoom,
+  onZoomRoom,
   onTapVip,
   onTapBurglar,
   onTapRoomFire,
@@ -120,12 +130,20 @@ export const RoomSlotCard: React.FC<RoomSlotCardProps> = ({
   const ringRadius = 14;
   const ringCirc = 2 * Math.PI * ringRadius;
   const ringOffset = ringCirc * (1 - room.progress);
+  const guestFileA = pickRoomGuestFile(room.uid, 0);
+  const guestFileB = pickRoomGuestFile(room.uid, 3);
 
   return (
     <div
       role="button"
       tabIndex={0}
       onClick={handleCardClick}
+      onDoubleClick={(e) => {
+        if (room.state === 'open' && !moveModeActive && !hasFire && !hasBurglar && onZoomRoom) {
+          e.stopPropagation();
+          onZoomRoom(room);
+        }
+      }}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
@@ -138,7 +156,7 @@ export const RoomSlotCard: React.FC<RoomSlotCardProps> = ({
         def.kind === 'attraction' ? 'col-span-2' : ''
       }`}
     >
-      {/* Room Art Image (Milestone 3) or Styled Placeholder */}
+      {/* Layer 1: Room Art Backdrop */}
       {ART_ASSETS_READY && !imgFailed ? (
         <img
           src={assetUrl(def.assetFile)}
@@ -165,6 +183,38 @@ export const RoomSlotCard: React.FC<RoomSlotCardProps> = ({
         >
           <span className="text-3xl drop-shadow-sm select-none">{def.emoji}</span>
         </div>
+      )}
+
+      {/* Layer 2: 2.5D Walkable Guest Lane (strolling civilian guests inside open rooms) */}
+      {room.state === 'open' && !powerOut && !hasFire && !hasBurglar && (
+        <div className="pointer-events-none absolute inset-0 z-[5] overflow-hidden">
+          <img
+            src={assetUrl(guestFileA)}
+            alt=""
+            aria-hidden="true"
+            className="absolute bottom-[8px] h-[54px] w-auto object-contain animate-guest-wander-a drop-shadow-[0_2px_0_rgba(45,30,26,0.45)]"
+          />
+          {def.kind === 'attraction' && (
+            <img
+              src={assetUrl(guestFileB)}
+              alt=""
+              aria-hidden="true"
+              className="absolute bottom-[8px] h-[52px] w-auto object-contain animate-guest-wander-b drop-shadow-[0_2px_0_rgba(45,30,26,0.45)]"
+            />
+          )}
+        </div>
+      )}
+
+      {/* Layer 3: Transparent Foreground Furniture/Prop Cutout Strip (characters pass behind!) */}
+      {room.state === 'open' && ART_ASSETS_READY && (
+        <img
+          src={assetUrl(def.foregroundAssetFile)}
+          alt=""
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-x-0 bottom-0 z-[8] w-full h-[40px] object-cover object-bottom ${
+            powerOut ? 'brightness-50' : ''
+          }`}
+        />
       )}
 
       {/* Power Out Dimmer */}

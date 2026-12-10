@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, Star, ArrowUpCircle, Move, Trash2, Sparkles } from 'lucide-react';
+import { X, Star, ArrowUpCircle, Move, Trash2, Sparkles, ZoomIn } from 'lucide-react';
 import { GameState, RoomInstance } from '../game/types';
 import { ROOMS, getUpgradeCost, assetUrl } from '../game/data';
 import { ART_ASSETS_READY } from '../game/artConfig';
@@ -9,6 +9,7 @@ interface RoomInspectorModalProps {
   state: GameState;
   room: RoomInstance;
   onUpgrade: () => void;
+  onZoomIn: () => void;
   onStartMove: () => void;
   onDemolish: () => void;
   onClose: () => void;
@@ -18,6 +19,7 @@ export const RoomInspectorModal: React.FC<RoomInspectorModalProps> = ({
   state,
   room,
   onUpgrade,
+  onZoomIn,
   onStartMove,
   onDemolish,
   onClose,
@@ -135,8 +137,19 @@ export const RoomInspectorModal: React.FC<RoomInspectorModalProps> = ({
             </div>
           )}
 
+          {/* Zoom Into 2.5D Room Diorama */}
+          <button
+            type="button"
+            onClick={onZoomIn}
+            data-testid="btn-zoom-room"
+            className="mt-2.5 w-full min-h-[44px] py-2.5 rounded-xl bg-[#FEF08A] text-[#2D1E1A] font-display font-bold text-xs flex items-center justify-center gap-1.5 cartoon-btn cursor-pointer"
+          >
+            <ZoomIn className="w-4 h-4 stroke-[2.5]" />
+            Zoom Into Room (2.5D View)
+          </button>
+
           {/* Move & Demolish */}
-          <div className="mt-2.5 grid grid-cols-2 gap-2">
+          <div className="mt-2 grid grid-cols-2 gap-2">
             <button
               type="button"
               onClick={onStartMove}

@@ -103,6 +103,7 @@ export const EffectsCanvas: React.FC<EffectsCanvasProps> = ({
   // Subscribe to store visual effects
   useEffect(() => {
     return gameStore.subscribeEffects((ev: GameEffectEvent) => {
+      if (ev.type === 'elevator_trip') return;
       const canvas = canvasRef.current;
       if (!canvas) return;
       const w = canvas.clientWidth || 390;
@@ -164,11 +165,11 @@ export const EffectsCanvas: React.FC<EffectsCanvasProps> = ({
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           ctx.clearRect(0, 0, w, h);
 
-          // Spawn drifting bills every 40-65s (cozy pacing)
+          // Spawn drifting bills every 60-95s (cozy multi-session pacing)
           if (ribbonCut && Date.now() >= nextBillSpawnRef.current) {
             const count = 1 + Math.floor(Math.random() * 2);
             spawnDriftingBills(count);
-            nextBillSpawnRef.current = Date.now() + (40000 + Math.random() * 25000);
+            nextBillSpawnRef.current = Date.now() + (60000 + Math.random() * 35000);
           }
 
           // Update & draw drifting bills

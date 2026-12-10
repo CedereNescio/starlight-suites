@@ -8,6 +8,7 @@ import {
   ROOMS,
   RUSH_BOOST_DURATION_MS,
   STAR_RENT_MULTIPLIER,
+  STREET_EVENTS,
   VIPS,
   getExtraFloorCost,
   getUpgradeCost,
@@ -22,6 +23,7 @@ import {
 } from './saveManager';
 import { pickWeightedVipAndRoom } from './vipLogic';
 import {
+  ActiveStreetEvent,
   ChanceCardOutcome,
   GameState,
   HotelId,
@@ -29,10 +31,11 @@ import {
   PropertyId,
   RoomId,
   RoomInstance,
+  StreetEventId,
   VipId,
 } from './types';
 
-const MAX_OFFLINE_SEC = 4 * 60 * 60; // 4 hours cap
+const MAX_OFFLINE_SEC = 6 * 60 * 60; // 6 hours cap
 const AUTOSAVE_INTERVAL_MS = 3000; // 3-second backup autosave
 
 export type GameEffectEvent =
@@ -43,7 +46,8 @@ export type GameEffectEvent =
   | { type: 'power'; x?: number; y?: number }
   | { type: 'vip'; vipId: VipId; x?: number; y?: number }
   | { type: 'burglar_caught'; x?: number; y?: number }
-  | { type: 'water'; x?: number; y?: number };
+  | { type: 'water'; x?: number; y?: number }
+  | { type: 'elevator_trip'; hotelId: HotelId; floorIndex: number };
 
 type Listener = () => void;
 type EffectListener = (event: GameEffectEvent) => void;
@@ -58,11 +62,40 @@ export function getHotelFloorCount(state: GameState, hotelId: HotelId): number {
 }
 
 export function isPowerSurgeActive(state: GameState, now = Date.now()): boolean {
-  return state.powerSurgeUntil > now;
+  return (state.powerSurgeUntil ?? 0) > now;
 }
 
 export function isRushBoostActive(state: GameState, now = Date.now()): boolean {
-  return state.rushBoostUntil > now;
+  return (state.rushBoostUntil ?? 0) > now;
+}
+
+export function getActiveStreetEvent(
+  state: GameState,
+  hotelId: HotelId,
+  now = Date.now()
+): ActiveStreetEvent | null {
+  const ev = state.activeStreetEvents?.[hotelId] ?? null;
+  if (!ev || ev.endsAt <= now) return null;
+  return ev;
+}
+
+export function getStreetEventRentMult(
+  state: GameState,
+  hotelId: HotelId,
+  now = Date.now()
+): number {
+  const ev = getActiveStreetEvent(state, hotelId, now);
+  if (!ev) return 1;
+  const def = STREET_EVENTS[ev.id];
+  return def ? 1 + def.rentBonusPct / 100 : 1;
+}
+
+export function hasPhotoOpActive(state: GameState, now = Date.now()): boolean {
+  for (const hotelId of ['sunset_inn', 'grand_palace'] as HotelId[]) {
+    const ev = getActiveStreetEvent(state, hotelId, now);
+    if (ev && ev.id === 'photo_op') return true;
+  }
+  return false;
 }
 
 export function getUniqueOpenRoomTypes(state: GameState): Set<RoomId> {
@@ -79,7 +112,8 @@ export function getRoomRentPayout(state: GameState, room: RoomInstance): number 
   const def = ROOMS[room.roomId];
   const starMult = STAR_RENT_MULTIPLIER[room.star];
   const vipMult = 1 + state.discoveredVips.length * 0.05;
-  return Math.round(def.baseRent * starMult * vipMult);
+  const eventMult = getStreetEventRentMult(state, room.hotelId);
+  return Math.round(def.baseRent * starMult * vipMult * eventMult);
 }
 
 export function getOpenRooms(state: GameState): RoomInstance[] {
@@ -291,7 +325,7 @@ class GameStore {
       changed = true;
     }
 
-    // Power drains ~1% every 7 seconds while playing (0% drain during Power Surge!)
+    // Power drains ~1% every 10 seconds while playing (0% drain during Power Surge!)
     if (surgeActive) {
       if (nextPower < 100) {
         nextPower = 100;
@@ -300,10 +334,25 @@ class GameStore {
       this.powerDrainAccumulator = 0;
     } else if (nextPower > 0) {
       this.powerDrainAccumulator += dtSec;
-      if (this.powerDrainAccumulator >= 7) {
-        const drop = Math.floor(this.powerDrainAccumulator / 7);
-        this.powerDrainAccumulator -= drop * 7;
+      if (this.powerDrainAccumulator >= 10) {
+        const drop = Math.floor(this.powerDrainAccumulator / 10);
+        this.powerDrainAccumulator -= drop * 10;
         nextPower = Math.max(0, nextPower - drop);
+        changed = true;
+      }
+    }
+
+    // Expire ended street events cleanly
+    let nextStreetEvents = s.activeStreetEvents ?? {};
+    let streetEventsChanged = false;
+    for (const hid of ['sunset_inn', 'grand_palace'] as HotelId[]) {
+      const ev = nextStreetEvents[hid];
+      if (ev && now >= ev.endsAt) {
+        if (!streetEventsChanged) {
+          nextStreetEvents = { ...nextStreetEvents };
+          streetEventsChanged = true;
+        }
+        nextStreetEvents[hid] = null;
         changed = true;
       }
     }
@@ -316,6 +365,7 @@ class GameStore {
     let roomsChanged = false;
     const nextRooms = s.rooms.map((room) => {
       const def = ROOMS[room.roomId];
+      if (!def) return room;
       if (room.state === 'building') {
         const nextProg = room.progress + dtSec / def.buildSec;
         roomsChanged = true;
@@ -359,9 +409,9 @@ class GameStore {
       changed = true;
     }
 
-    // Dr. Monu-Pli Chance Card timer (every 3-5 minutes of active play)
+    // Dr. Monu-Pli Chance Card timer (every 4-6 minutes of active play)
     let nextChanceReady = s.chanceCardReady;
-    let nextChanceAt = s.nextChanceCardAt;
+    const nextChanceAt = s.nextChanceCardAt;
     if (!nextChanceReady && now >= nextChanceAt && getOpenRooms(s).length > 0) {
       nextChanceReady = true;
       changed = true;
@@ -373,6 +423,7 @@ class GameStore {
         power: nextPower,
         powerSurgeUntil: nextSurgeUntil,
         rushBoostUntil: nextRushUntil,
+        activeStreetEvents: streetEventsChanged ? nextStreetEvents : s.activeStreetEvents,
         rooms: roomsChanged ? nextRooms : s.rooms,
         activeVip: nextActiveVip,
         activeBurglar: nextActiveBurglar,
@@ -382,15 +433,16 @@ class GameStore {
       this.emit();
     }
 
-    // Periodic VIP check-in (cozy 65-110s spacing)
+    // Periodic VIP check-in (cozy 90-150s spacing; +50% faster with Celebrity Photo Op!)
     if (!this.state.activeVip && now >= this.nextVipCheckAt) {
-      this.nextVipCheckAt = now + 65000 + Math.random() * 45000;
+      const photoOpBoost = hasPhotoOpActive(this.state, now) ? 0.67 : 1.0;
+      this.nextVipCheckAt = now + (90000 + Math.random() * 60000) * photoOpBoost;
       this.trySpawnVip();
     }
 
-    // Periodic Burglar spawn (cozy 160-240s spacing)
+    // Periodic Burglar spawn (cozy 220-320s spacing)
     if (!this.state.activeBurglar && now >= this.nextBurglarCheckAt) {
-      this.nextBurglarCheckAt = now + 160000 + Math.random() * 80000;
+      this.nextBurglarCheckAt = now + 220000 + Math.random() * 100000;
       this.trySpawnBurglar();
     }
 
@@ -408,7 +460,7 @@ class GameStore {
         ...prev,
         ribbonCut: true,
         cash: prev.cash + 500,
-        nextChanceCardAt: now + 180000 + Math.floor(Math.random() * 120000),
+        nextChanceCardAt: now + 240000 + Math.floor(Math.random() * 120000),
       }),
       true
     );
@@ -487,6 +539,33 @@ class GameStore {
     return true;
   }
 
+  public startOrExtendStreetEvent(hotelId: HotelId, eventId: StreetEventId): boolean {
+    if (!this.state.unlockedHotels?.[hotelId]) return false;
+    const def = STREET_EVENTS[eventId];
+    if (!def || this.state.goldBars < def.costGold) return false;
+    const now = Date.now();
+    const existing = getActiveStreetEvent(this.state, hotelId, now);
+    const baseEnd = existing && existing.id === eventId ? existing.endsAt : now;
+
+    this.updateState(
+      (prev) => ({
+        ...prev,
+        goldBars: prev.goldBars - def.costGold,
+        activeStreetEvents: {
+          ...(prev.activeStreetEvents ?? {}),
+          [hotelId]: {
+            id: eventId,
+            hotelId,
+            endsAt: baseEnd + def.durationMs,
+          },
+        },
+      }),
+      true
+    );
+    this.emitEffect({ type: 'confetti' });
+    return true;
+  }
+
   public placeRoom(
     hotelId: HotelId,
     floorIndex: number,
@@ -542,6 +621,7 @@ class GameStore {
     } else if (room.state === 'ready_to_open') {
       nextState = 'open';
       this.emitEffect({ type: 'confetti' });
+      this.emitEffect({ type: 'elevator_trip', hotelId: room.hotelId, floorIndex: room.floorIndex });
     } else {
       return null;
     }
@@ -576,6 +656,7 @@ class GameStore {
       true
     );
     this.emitEffect({ type: 'coins', amount: payout });
+    this.emitEffect({ type: 'elevator_trip', hotelId: room.hotelId, floorIndex: room.floorIndex });
     return payout;
   }
 
@@ -826,7 +907,7 @@ class GameStore {
 
   public drawChanceCard(): ChanceCardOutcome {
     const now = Date.now();
-    const nextAt = now + 180000 + Math.floor(Math.random() * 120000); // 3-5 minutes
+    const nextAt = now + 240000 + Math.floor(Math.random() * 120000); // 4-6 minutes
     const openRooms = getOpenRooms(this.state).filter(
       (r) =>
         !(r.fireTapsRemaining && r.fireTapsRemaining > 0) &&

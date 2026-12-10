@@ -9,6 +9,8 @@ import {
   Upload,
   Smartphone,
   ShieldCheck,
+  Trash2,
+  AlertTriangle,
 } from 'lucide-react';
 import { GameState } from '../game/types';
 import { gameStore } from '../game/store';
@@ -19,6 +21,7 @@ interface SettingsModalProps {
   onClose: () => void;
   onSaveConfirmed: () => void;
   onRestoreSuccess: () => void;
+  onWipeSave: () => void;
 }
 
 function formatTimestamp(ms: number): string {
@@ -39,6 +42,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
   onSaveConfirmed,
   onRestoreSuccess,
+  onWipeSave,
 }) => {
   const [savedFeedback, setSavedFeedback] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
@@ -48,6 +52,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     type: 'success' | 'error';
     message: string;
   } | null>(null);
+  const [wipeStep, setWipeStep] = useState<0 | 1 | 2>(0);
 
   const handleSaveNow = () => {
     const ts = gameStore.saveNow(true);
@@ -89,7 +94,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       className="absolute inset-0 z-50 flex items-center justify-center bg-[#1B1210]/70 backdrop-blur-[2px] p-3"
       data-testid="settings-modal"
     >
-      <div className="w-full max-w-[360px] max-h-[88dvh] flex flex-col bg-[#FFF8EB] cartoon-panel rounded-3xl overflow-hidden animate-pop-in">
+      <div className="relative w-full max-w-[360px] max-h-[88dvh] flex flex-col bg-[#FFF8EB] cartoon-panel rounded-3xl overflow-hidden animate-pop-in">
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 bg-[#FDE68A] border-b-[3px] border-[#2D1E1A]">
           <div>
@@ -216,7 +221,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   setRestoreInput(e.target.value);
                   setRestoreStatus(null);
                 }}
-                placeholder="Paste your SS2:... save code here"
+                placeholder="Paste your SS3:... or SS2:... save code here"
                 rows={2}
                 data-testid="input-restore-save-code"
                 className="w-full text-xs font-mono bg-white border-2 border-[#2D1E1A] rounded-xl p-2 text-[#2D1E1A] resize-none select-text"
@@ -253,8 +258,95 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 hotel saved between visits.
               </p>
             </div>
+
+            {/* Separated Danger Zone: Wipe Save / Start Fresh */}
+            <div className="pt-3 mt-2 border-t-2 border-dashed border-[#DC2626]/40">
+              <button
+                type="button"
+                onClick={() => setWipeStep(1)}
+                data-testid="btn-wipe-save-start"
+                className="w-full min-h-[44px] flex items-center justify-center gap-2 bg-[#EF4444] text-white rounded-xl font-display font-bold text-xs cartoon-btn cursor-pointer"
+              >
+                <Trash2 className="w-4 h-4 stroke-[2.5]" />
+                Reset / Start Fresh
+              </button>
+            </div>
           </div>
         </div>
+
+        {/* Two-Step Wipe Save Confirmation Overlay */}
+        {wipeStep > 0 && (
+          <div
+            className="absolute inset-0 z-20 flex items-center justify-center bg-[#1B1210]/80 p-4"
+            data-testid="wipe-confirm-modal"
+          >
+            <div className="w-full max-w-[310px] bg-[#FFF8EB] cartoon-panel rounded-3xl p-4 text-center space-y-3 animate-pop-in">
+              <div className="mx-auto w-12 h-12 rounded-2xl bg-[#FEE2E2] cartoon-border-sm flex items-center justify-center">
+                <AlertTriangle className="w-6 h-6 text-[#DC2626] stroke-[2.5]" />
+              </div>
+
+              {wipeStep === 1 ? (
+                <>
+                  <h3 className="font-display font-bold text-lg text-[#2D1E1A]">
+                    Reset Your Hotel?
+                  </h3>
+                  <p className="text-xs font-bold text-[#6B4F44] leading-snug">
+                    This will permanently erase your hotel, rooms, and VIP Guestbook on this
+                    device. Tip: Copy your Save Code above first if you want a backup.
+                  </p>
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setWipeStep(0)}
+                      data-testid="btn-wipe-cancel"
+                      className="min-h-[44px] rounded-xl bg-[#E5E7EB] text-[#2D1E1A] font-display font-bold text-xs cartoon-btn cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setWipeStep(2)}
+                      data-testid="btn-wipe-continue"
+                      className="min-h-[44px] rounded-xl bg-[#EF4444] text-white font-display font-bold text-xs cartoon-btn cursor-pointer"
+                    >
+                      Continue
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <h3 className="font-display font-bold text-lg text-[#DC2626]">
+                    Final Confirmation
+                  </h3>
+                  <p className="text-xs font-bold text-[#6B4F44] leading-snug">
+                    Are you 100% sure? Your current hotel will be cleared immediately and you will
+                    return to the Grand Opening Ribbon Cut.
+                  </p>
+                  <div className="space-y-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setWipeStep(0);
+                        onWipeSave();
+                      }}
+                      data-testid="btn-wipe-confirm-final"
+                      className="w-full min-h-[46px] rounded-xl bg-[#DC2626] text-white font-display font-bold text-xs cartoon-btn cursor-pointer"
+                    >
+                      Yes, Wipe Save & Start Fresh
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setWipeStep(0)}
+                      className="w-full min-h-[44px] rounded-xl bg-[#E5E7EB] text-[#2D1E1A] font-display font-bold text-xs cartoon-btn cursor-pointer"
+                    >
+                      Keep My Hotel
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

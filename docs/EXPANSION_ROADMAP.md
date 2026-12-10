@@ -39,7 +39,7 @@ All future art assets generated with Nano Banana 3 MUST continue to pass `public
 
 ---
 
-## Release v1.2 — Living Hotel Lobbies, Street Pedestrians, Gold Street Events & 2.5D Room Depth/Zoom (WAIT FOR APPROVAL)
+## Release v1.2 — Living Hotel Lobbies, Street Pedestrians, Gold Street Events, 2.5D Room Depth/Zoom, Cozy Multi-Session Economy & Wipe Save (IN PROGRESS)
 
 ### 1. Real Hotel Lobbies & Working Central Elevator
 - Replace static lobby art with a dedicated interactive **Ground-Floor Lobby Room** unique to each hotel, featuring a front reception desk, hotel-matched cartoon **bellhop** NPCs, and a working **central elevator shaft** running vertically up the center divider of the tower.
@@ -64,6 +64,15 @@ All future art assets generated with Nano Banana 3 MUST continue to pass `public
   - Layer 2: Walkable depth lanes where randomized guests and VIPs stroll left/right and pause by props until rent is collected.
   - Layer 3: Transparent foreground furniture/counter cutouts (`pointer-events: none`) so characters visibly pass behind couches, bars, tables, and beds.
 - Add a **Zoom Into Room** button in the Room Inspector (or double-tap room) that smoothly zooms into a close-up diorama view of that room with live walking guests, upgrade controls, and a clean "Back to Tower" button.
+
+### 5. Further Economy Slowdown (Cozy Multi-Session Pacing)
+- Stretch construction (`15–35s`), painting (`10–25s`), and rent (`45–120s`) cycles with steadier payouts (`~25–35%` lower cash-per-minute than v1.1).
+- Scale ★2/★3 upgrade costs (`2.2x` and `4x` base cost) and **Grand Boulevard Palace** unlock (`$6,500` + `4 VIPs discovered`).
+- Space out ambient events (`60–95s` drifting bills, `90–150s` VIP checks, `220–320s` burglar, `4–6m` Chance Cards), slow Power Co. drain (`1%` every `10s`), and extend offline earnings cap to `6 hours`.
+
+### 6. Wipe Save / Start Fresh Option (Settings → Save & Backup)
+- Add a clearly separated red **"Reset / Start Fresh"** button in Settings → Save & Backup protected by a **two-step confirmation modal** (warning to copy Save Code first, then requiring a final `"Yes, Wipe Save & Start Fresh"` tap).
+- Clears all Starlight Suites `localStorage` keys and returns directly to the Ribbon-Cutting intro without needing a manual reload.
 
 ---
 

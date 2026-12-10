@@ -6,8 +6,9 @@ import {
   QueuedBanner,
   RoomId,
   RoomInstance,
+  StreetEventId,
 } from './game/types';
-import { HOTELS, ROOMS, VIPS } from './game/data';
+import { HOTELS, ROOMS, STREET_EVENTS, VIPS } from './game/data';
 import {
   gameStore,
   getHotelFloorCount,
@@ -25,6 +26,8 @@ import { HotelTower } from './components/HotelTower';
 import { PowerCoView } from './components/PowerCoView';
 import { BuildMenuModal } from './components/BuildMenuModal';
 import { RoomInspectorModal } from './components/RoomInspectorModal';
+import { RoomZoomModal } from './components/RoomZoomModal';
+import { StreetEventsModal } from './components/StreetEventsModal';
 import { WelcomeBackModal } from './components/WelcomeBackModal';
 import { VipGuestbookModal } from './components/VipGuestbookModal';
 import { SettingsModal } from './components/SettingsModal';
@@ -50,10 +53,12 @@ export default function App() {
     slotIndex: 0 | 1;
   } | null>(null);
   const [inspectingRoomUid, setInspectingRoomUid] = useState<string | null>(null);
+  const [zoomedRoomUid, setZoomedRoomUid] = useState<string | null>(null);
   const [movingRoomUid, setMovingRoomUid] = useState<string | null>(null);
   const [guestbookOpen, setGuestbookOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [chanceModalOpen, setChanceModalOpen] = useState(false);
+  const [streetEventsOpen, setStreetEventsOpen] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
   const [floatingTexts, setFloatingTexts] = useState<FloatingText[]>([]);
   const [debugBillTrigger, setDebugBillTrigger] = useState(0);
@@ -185,9 +190,11 @@ export default function App() {
   const anyModalOpen = Boolean(
     buildTarget ||
       inspectingRoomUid ||
+      zoomedRoomUid ||
       guestbookOpen ||
       settingsOpen ||
       chanceModalOpen ||
+      streetEventsOpen ||
       offlineReport ||
       !state.ribbonCut
   );
@@ -430,6 +437,36 @@ export default function App() {
     return outcome;
   };
 
+  const handleStartOrExtendStreetEvent = (eventId: StreetEventId) => {
+    if (state.activeView === 'power_co') return;
+    const hotelId = state.activeView;
+    if (gameStore.startOrExtendStreetEvent(hotelId, eventId)) {
+      const def = STREET_EVENTS[eventId];
+      sfx.playOpen();
+      spawnFloatingText(`${def.shortName} LIVE! ★`, '#FDE047');
+      enqueueBanner({
+        kind: 'unlock',
+        title: `${def.name.toUpperCase()}!`,
+        subtitle: def.benefitBadge,
+        hotelId,
+      });
+    }
+  };
+
+  const handleWipeSave = () => {
+    setSettingsOpen(false);
+    setBuildTarget(null);
+    setInspectingRoomUid(null);
+    setZoomedRoomUid(null);
+    setGuestbookOpen(false);
+    setChanceModalOpen(false);
+    setStreetEventsOpen(false);
+    setMovingRoomUid(null);
+    setBannerQueue([]);
+    setActiveBanner(null);
+    gameStore.resetSave();
+  };
+
   const handleCollectBill = useCallback(
     (clientX: number, clientY: number) => {
       const amount = gameStore.collectFallingBill();
@@ -441,6 +478,10 @@ export default function App() {
 
   const inspectingRoom = inspectingRoomUid
     ? state.rooms.find((r) => r.uid === inspectingRoomUid) ?? null
+    : null;
+
+  const zoomedRoom = zoomedRoomUid
+    ? state.rooms.find((r) => r.uid === zoomedRoomUid) ?? null
     : null;
 
   const hasAchievableNewVip = getEligibleVips(state).some(
@@ -524,6 +565,7 @@ export default function App() {
             onAdvanceRoom={handleAdvanceRoom}
             onCollectRent={handleCollectRent}
             onInspectRoom={(room) => setInspectingRoomUid(room.uid)}
+            onZoomRoom={(room) => setZoomedRoomUid(room.uid)}
             onUnlockHotel={(id) => {
               if (gameStore.unlockHotel(id)) {
                 sfx.playOpen();
@@ -537,6 +579,7 @@ export default function App() {
               }
             }}
             onBuyExtraFloor={handleBuyExtraFloor}
+            onOpenStreetEvents={() => setStreetEventsOpen(true)}
             onCancelMove={() => setMovingRoomUid(null)}
             onTapVip={handleTapVip}
             onTapBurglar={handleTapBurglar}
@@ -674,6 +717,10 @@ export default function App() {
                 spawnFloatingText(`★${inspectingRoom.star + 1} UPGRADE!`, '#FDE047');
               }
             }}
+            onZoomIn={() => {
+              setZoomedRoomUid(inspectingRoom.uid);
+              setInspectingRoomUid(null);
+            }}
             onStartMove={() => {
               setMovingRoomUid(inspectingRoom.uid);
               setInspectingRoomUid(null);
@@ -685,6 +732,30 @@ export default function App() {
               spawnFloatingText(`+$${refund} Refund`, '#F97316');
             }}
             onClose={() => setInspectingRoomUid(null)}
+          />
+        )}
+
+        {zoomedRoom && (
+          <RoomZoomModal
+            state={state}
+            room={zoomedRoom}
+            onCollectRent={handleCollectRent}
+            onUpgrade={() => {
+              if (gameStore.upgradeRoom(zoomedRoom.uid)) {
+                sfx.playOpen();
+                spawnFloatingText(`★${zoomedRoom.star + 1} UPGRADE!`, '#FDE047');
+              }
+            }}
+            onClose={() => setZoomedRoomUid(null)}
+          />
+        )}
+
+        {streetEventsOpen && state.activeView !== 'power_co' && (
+          <StreetEventsModal
+            state={state}
+            hotelId={state.activeView}
+            onStartOrExtend={handleStartOrExtendStreetEvent}
+            onClose={() => setStreetEventsOpen(false)}
           />
         )}
 
@@ -702,6 +773,7 @@ export default function App() {
               sfx.playOpen();
               spawnFloatingText('SAVE RESTORED!', '#22C55E');
             }}
+            onWipeSave={handleWipeSave}
           />
         )}
 
