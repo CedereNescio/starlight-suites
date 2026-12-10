@@ -205,7 +205,7 @@ export const VipGuestbookModal: React.FC<VipGuestbookModalProps> = ({ state, onC
                   </div>
 
                   {unlocked ? (
-                    <p className="text-[10px] font-bold text-[#6B4F44] line-clamp-2 mt-1 italic">
+                    <p className="text-[10px] font-bold text-[#6B4F44] leading-snug mt-1 italic">
                       "{vip.reviewQuote}"
                     </p>
                   ) : (

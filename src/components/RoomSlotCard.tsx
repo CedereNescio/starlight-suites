@@ -160,7 +160,7 @@ export const RoomSlotCard: React.FC<RoomSlotCardProps> = ({
 
       {/* Top Row: Room Name & Stars */}
       <div className="relative z-10 flex items-center justify-between gap-1 px-1.5 pt-1">
-        <span className="bg-[#FFF8EB]/95 border-2 border-[#2D1E1A] rounded-md px-1.5 py-0.5 font-display font-bold text-[10px] text-[#2D1E1A] leading-none truncate max-w-[72%]">
+        <span className="bg-[#FFF8EB]/95 border-2 border-[#2D1E1A] rounded-md px-1.5 py-0.5 font-display font-bold text-[9.5px] text-[#2D1E1A] leading-none truncate max-w-[78%]">
           {def.shortName}
         </span>
 

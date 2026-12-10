@@ -63,7 +63,7 @@ export const TopHud: React.FC<TopHudProps> = ({ state, onOpenPowerCo, onToggleMu
         onClick={onOpenPowerCo}
         aria-label="Power Meter"
         data-testid="hud-power"
-        className={`flex items-center gap-1 cartoon-border-sm rounded-full px-2 min-h-[36px] transition-colors cursor-pointer ${
+        className={`flex items-center gap-1 cartoon-border-sm rounded-full px-2.5 min-h-[44px] -my-1.5 transition-colors cursor-pointer ${
           powerOut
             ? 'bg-[#FCA5A5] animate-pulse'
             : powerLow
