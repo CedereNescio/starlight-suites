@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Lock, Star, Sparkles } from 'lucide-react';
+import { Lock, Star, Sparkles, ArrowUpCircle } from 'lucide-react';
 import { GameState, HotelId, RoomInstance } from '../game/types';
-import { HOTELS, ROOMS, assetUrl } from '../game/data';
+import { HOTELS, MAX_EXTRA_FLOORS, ROOMS, assetUrl, getExtraFloorCost } from '../game/data';
 import { ART_ASSETS_READY } from '../game/artConfig';
-import { isFloorEmpty, isSlotOccupied } from '../game/store';
+import { getHotelFloorCount, isFloorEmpty, isSlotOccupied } from '../game/store';
 import { RoomSlotCard } from './RoomSlotCard';
 
 interface HotelTowerProps {
@@ -15,9 +15,11 @@ interface HotelTowerProps {
   onCollectRent: (room: RoomInstance, e: React.MouseEvent) => void;
   onInspectRoom: (room: RoomInstance) => void;
   onUnlockHotel: (hotelId: HotelId) => void;
+  onBuyExtraFloor: (hotelId: HotelId) => void;
   onCancelMove: () => void;
   onTapVip?: (room: RoomInstance, e: React.MouseEvent) => void;
   onTapBurglar?: (room: RoomInstance, e: React.MouseEvent) => void;
+  onTapRoomFire?: (room: RoomInstance, e: React.MouseEvent) => void;
 }
 
 export const HotelTower: React.FC<HotelTowerProps> = ({
@@ -29,9 +31,11 @@ export const HotelTower: React.FC<HotelTowerProps> = ({
   onCollectRent,
   onInspectRoom,
   onUnlockHotel,
+  onBuyExtraFloor,
   onCancelMove,
   onTapVip,
   onTapBurglar,
+  onTapRoomFire,
 }) => {
   const [bgFailed, setBgFailed] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -49,7 +53,12 @@ export const HotelTower: React.FC<HotelTowerProps> = ({
     }
   }, [hotelId, isUnlocked]);
 
-  const floorsTopDown = Array.from({ length: hotel.floors }, (_, i) => hotel.floors - 1 - i);
+  const totalFloors = getHotelFloorCount(state, hotelId);
+  const currentExtraFloors = state.extraFloors?.[hotelId] ?? 0;
+  const nextExtraFloorCost = getExtraFloorCost(currentExtraFloors);
+  const canAffordExtraFloor =
+    nextExtraFloorCost !== null && state.goldBars >= nextExtraFloorCost;
+  const floorsTopDown = Array.from({ length: totalFloors }, (_, i) => totalFloors - 1 - i);
 
   const canAffordUnlock =
     state.cash >= hotel.unlockCost && state.discoveredVips.length >= hotel.unlockVipsRequired;
@@ -150,6 +159,33 @@ export const HotelTower: React.FC<HotelTowerProps> = ({
 
           {/* Building Facade Frame */}
           <div className="w-full max-w-[366px] bg-[#5C3D31]/90 cartoon-panel rounded-2xl p-2 space-y-2">
+            {/* + Build Extra Floor Gold Bar Expansion */}
+            {nextExtraFloorCost !== null ? (
+              <button
+                type="button"
+                onClick={() => onBuyExtraFloor(hotelId)}
+                disabled={!canAffordExtraFloor}
+                data-testid={`btn-buy-extra-floor-${hotelId}`}
+                className={`w-full min-h-[46px] rounded-xl cartoon-btn px-3 py-2 flex items-center justify-between gap-2 cursor-pointer ${
+                  canAffordExtraFloor
+                    ? 'bg-gradient-to-r from-[#FEF08A] via-[#FACC15] to-[#F59E0B] text-[#2D1E1A]'
+                    : 'bg-[#FFF8EB]/85 text-[#6B4F44] opacity-80 cursor-not-allowed'
+                }`}
+              >
+                <span className="flex items-center gap-1.5 font-display font-bold text-xs">
+                  <ArrowUpCircle className="w-4 h-4 stroke-[2.5] shrink-0" />
+                  + Build Extra Floor ({currentExtraFloors}/{MAX_EXTRA_FLOORS})
+                </span>
+                <span className="inline-flex items-center gap-1 bg-[#2D1E1A] text-[#FDE047] rounded-full px-2.5 py-0.5 font-display font-bold text-[11px] shrink-0">
+                  {nextExtraFloorCost} Gold
+                </span>
+              </button>
+            ) : (
+              <div className="w-full rounded-xl bg-[#2D1E1A]/85 text-[#FDE047] border-2 border-[#2D1E1A] px-3 py-1.5 text-center font-display font-bold text-[11px]">
+                ★ MAX TOWER HEIGHT ({totalFloors} FLOORS) ★
+              </div>
+            )}
+
             {floorsTopDown.map((floorIndex) => {
               const roomsOnFloor = hotelRooms.filter((r) => r.floorIndex === floorIndex);
               const attraction = roomsOnFloor.find((r) => ROOMS[r.roomId].kind === 'attraction');
@@ -185,6 +221,7 @@ export const HotelTower: React.FC<HotelTowerProps> = ({
                         onInspectRoom={onInspectRoom}
                         onTapVip={onTapVip}
                         onTapBurglar={onTapBurglar}
+                        onTapRoomFire={onTapRoomFire}
                       />
                     ) : (
                       <>
@@ -207,6 +244,7 @@ export const HotelTower: React.FC<HotelTowerProps> = ({
                           onInspectRoom={onInspectRoom}
                           onTapVip={onTapVip}
                           onTapBurglar={onTapBurglar}
+                          onTapRoomFire={onTapRoomFire}
                         />
                         <RoomSlotCard
                           state={state}
@@ -227,6 +265,7 @@ export const HotelTower: React.FC<HotelTowerProps> = ({
                           onInspectRoom={onInspectRoom}
                           onTapVip={onTapVip}
                           onTapBurglar={onTapBurglar}
+                          onTapRoomFire={onTapRoomFire}
                         />
                       </>
                     )}

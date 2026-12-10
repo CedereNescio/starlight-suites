@@ -110,6 +110,7 @@ export interface RoomInstance {
   state: RoomState;
   progress: number; // 0..1 for building, painting, or rent cycle
   rentReady: boolean;
+  fireTapsRemaining?: number; // > 0 when room has a Chance Card fire
 }
 
 export interface ActiveVipVisit {
@@ -127,6 +128,37 @@ export interface ActiveBurglar {
   expiresAt: number;
 }
 
+export type ChanceCardType =
+  | 'room_fire'
+  | 'gold_windfall'
+  | 'rush_boost'
+  | 'vip_buzz'
+  | 'grand_tip'
+  | 'plumbing_bill';
+
+export interface ChanceCardOutcome {
+  type: ChanceCardType;
+  title: string;
+  subtitle: string;
+  isPositive: boolean;
+  cashDelta?: number;
+  goldDelta?: number;
+  roomUid?: string;
+  vipId?: VipId;
+}
+
+export type BannerKind = 'vip' | 'burglar' | 'chance' | 'unlock';
+
+export interface QueuedBanner {
+  id: string;
+  kind: BannerKind;
+  title: string;
+  subtitle: string;
+  urgent?: boolean;
+  hotelId?: HotelId;
+  createdAt: number;
+}
+
 export interface FloatingText {
   id: string;
   text: string;
@@ -141,20 +173,27 @@ export interface OfflineEarningsReport {
 }
 
 export interface GameState {
-  version: number;
+  saveVersion: number;
+  version: number; // kept in sync with saveVersion for backward compatibility
   cash: number;
   goldBars: number;
   power: number; // 0..100
   ribbonCut: boolean;
   activeView: PropertyId;
   unlockedHotels: Record<HotelId, boolean>;
+  extraFloors: Record<HotelId, number>;
   rooms: RoomInstance[];
   discoveredVips: VipId[];
   unseenVipIds: VipId[];
   activeVip: ActiveVipVisit | null;
   activeBurglar: ActiveBurglar | null;
+  powerSurgeUntil: number; // epoch ms, 0 if inactive
+  rushBoostUntil: number; // epoch ms, 0 if inactive
+  chanceCardReady: boolean;
+  nextChanceCardAt: number; // epoch ms
   muted: boolean;
   lastSavedAt: number;
   totalRentCollected: number;
   totalVipsServed: number;
 }
+

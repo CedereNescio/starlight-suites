@@ -1,7 +1,28 @@
 import { useSyncExternalStore } from 'react';
-import { HOTELS, PROPERTY_ORDER, ROOMS, STAR_RENT_MULTIPLIER, VIPS, getUpgradeCost } from './data';
+import {
+  HOTELS,
+  MAX_EXTRA_FLOORS,
+  POWER_SURGE_COST_GOLD,
+  POWER_SURGE_DURATION_MS,
+  PROPERTY_ORDER,
+  ROOMS,
+  RUSH_BOOST_DURATION_MS,
+  STAR_RENT_MULTIPLIER,
+  VIPS,
+  getExtraFloorCost,
+  getUpgradeCost,
+} from './data';
+import {
+  clearAllSaves,
+  createInitialState,
+  exportSaveCode,
+  importSaveCode,
+  loadSavedState,
+  persistState,
+} from './saveManager';
 import { pickWeightedVipAndRoom } from './vipLogic';
 import {
+  ChanceCardOutcome,
   GameState,
   HotelId,
   OfflineEarningsReport,
@@ -11,8 +32,8 @@ import {
   VipId,
 } from './types';
 
-const SAVE_KEY = 'starlight_suites_save_v1';
 const MAX_OFFLINE_SEC = 4 * 60 * 60; // 4 hours cap
+const AUTOSAVE_INTERVAL_MS = 3000; // 3-second backup autosave
 
 export type GameEffectEvent =
   | { type: 'confetti'; x?: number; y?: number }
@@ -21,37 +42,27 @@ export type GameEffectEvent =
   | { type: 'hammer'; x?: number; y?: number }
   | { type: 'power'; x?: number; y?: number }
   | { type: 'vip'; vipId: VipId; x?: number; y?: number }
-  | { type: 'burglar_caught'; x?: number; y?: number };
+  | { type: 'burglar_caught'; x?: number; y?: number }
+  | { type: 'water'; x?: number; y?: number };
 
 type Listener = () => void;
 type EffectListener = (event: GameEffectEvent) => void;
-
-function createInitialState(): GameState {
-  return {
-    version: 1,
-    cash: 0,
-    goldBars: 2,
-    power: 100,
-    ribbonCut: false,
-    activeView: 'sunset_inn',
-    unlockedHotels: {
-      sunset_inn: true,
-      grand_palace: false,
-    },
-    rooms: [],
-    discoveredVips: [],
-    unseenVipIds: [],
-    activeVip: null,
-    activeBurglar: null,
-    muted: false,
-    lastSavedAt: Date.now(),
-    totalRentCollected: 0,
-    totalVipsServed: 0,
-  };
-}
+type SaveListener = (savedAt: number) => void;
 
 function makeUid(): string {
   return `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export function getHotelFloorCount(state: GameState, hotelId: HotelId): number {
+  return HOTELS[hotelId].floors + (state.extraFloors?.[hotelId] ?? 0);
+}
+
+export function isPowerSurgeActive(state: GameState, now = Date.now()): boolean {
+  return state.powerSurgeUntil > now;
+}
+
+export function isRushBoostActive(state: GameState, now = Date.now()): boolean {
+  return state.rushBoostUntil > now;
 }
 
 export function getUniqueOpenRoomTypes(state: GameState): Set<RoomId> {
@@ -76,7 +87,9 @@ export function getOpenRooms(state: GameState): RoomInstance[] {
 }
 
 export function getReadyRentRooms(state: GameState): RoomInstance[] {
-  return state.rooms.filter((r) => r.state === 'open' && r.rentReady);
+  return state.rooms.filter(
+    (r) => r.state === 'open' && r.rentReady && !(r.fireTapsRemaining && r.fireTapsRemaining > 0)
+  );
 }
 
 export function isSlotOccupied(
@@ -112,76 +125,52 @@ class GameStore {
   private offlineReport: OfflineEarningsReport | null = null;
   private listeners = new Set<Listener>();
   private effectListeners = new Set<EffectListener>();
+  private saveListeners = new Set<SaveListener>();
   private powerDrainAccumulator = 0;
   private lastAutoSave = Date.now();
-  private nextVipCheckAt = Date.now() + 20000;
-  private nextBurglarCheckAt = Date.now() + 65000;
+  // Slower, cozier ambient event intervals
+  private nextVipCheckAt = Date.now() + 45000;
+  private nextBurglarCheckAt = Date.now() + 140000;
 
   constructor() {
-    const loaded = this.loadFromStorage();
+    const loaded = this.initFromStorage();
     this.state = loaded.state;
     this.offlineReport = loaded.offlineReport;
   }
 
-  private loadFromStorage(): {
+  private initFromStorage(): {
     state: GameState;
     offlineReport: OfflineEarningsReport | null;
   } {
-    try {
-      const raw = localStorage.getItem(SAVE_KEY);
-      if (!raw) {
-        return { state: createInitialState(), offlineReport: null };
-      }
-      const parsed = JSON.parse(raw) as Partial<GameState>;
-      const base = createInitialState();
-      const merged: GameState = {
-        ...base,
-        ...parsed,
-        unlockedHotels: {
-          ...base.unlockedHotels,
-          ...(parsed.unlockedHotels ?? {}),
-        },
-        rooms: Array.isArray(parsed.rooms) ? parsed.rooms : [],
-        discoveredVips: Array.isArray(parsed.discoveredVips) ? parsed.discoveredVips : [],
-        unseenVipIds: Array.isArray(parsed.unseenVipIds) ? parsed.unseenVipIds : [],
-        // Ephemeral visits reset cleanly on reload if expired
-        activeVip:
-          parsed.activeVip && parsed.activeVip.expiresAt > Date.now() ? parsed.activeVip : null,
-        activeBurglar:
-          parsed.activeBurglar && parsed.activeBurglar.expiresAt > Date.now()
-            ? parsed.activeBurglar
-            : null,
-      };
+    const { state: merged } = loadSavedState();
+    let offlineReport: OfflineEarningsReport | null = null;
+    const now = Date.now();
+    const elapsedSec = Math.floor((now - (merged.lastSavedAt || now)) / 1000);
 
-      let offlineReport: OfflineEarningsReport | null = null;
-      const now = Date.now();
-      const elapsedSec = Math.floor((now - (merged.lastSavedAt || now)) / 1000);
-      if (merged.ribbonCut && elapsedSec >= 30) {
-        const cappedSec = Math.min(elapsedSec, MAX_OFFLINE_SEC);
-        const openRooms = merged.rooms.filter((r) => r.state === 'open');
-        if (openRooms.length > 0 && merged.power > 0) {
-          let totalOfflineCash = 0;
-          for (const room of openRooms) {
-            const def = ROOMS[room.roomId];
-            const cycles = Math.floor(cappedSec / def.rentCycleSec);
-            // Offline earnings pay at 50% efficiency so active play stays rewarding
-            const payout = getRoomRentPayout(merged, room);
-            totalOfflineCash += Math.round(cycles * payout * 0.5);
-          }
-          if (totalOfflineCash > 0) {
-            merged.cash += totalOfflineCash;
-            offlineReport = {
-              secondsAway: cappedSec,
-              cashEarned: totalOfflineCash,
-            };
-          }
+    if (merged.ribbonCut && elapsedSec >= 30) {
+      const cappedSec = Math.min(elapsedSec, MAX_OFFLINE_SEC);
+      const openRooms = merged.rooms.filter(
+        (r) => r.state === 'open' && !(r.fireTapsRemaining && r.fireTapsRemaining > 0)
+      );
+      if (openRooms.length > 0 && (merged.power > 0 || merged.powerSurgeUntil > now)) {
+        let totalOfflineCash = 0;
+        for (const room of openRooms) {
+          const def = ROOMS[room.roomId];
+          const cycles = Math.floor(cappedSec / def.rentCycleSec);
+          const payout = getRoomRentPayout(merged, room);
+          totalOfflineCash += Math.round(cycles * payout * 0.5);
+        }
+        if (totalOfflineCash > 0) {
+          merged.cash += totalOfflineCash;
+          offlineReport = {
+            secondsAway: cappedSec,
+            cashEarned: totalOfflineCash,
+          };
         }
       }
-      merged.lastSavedAt = now;
-      return { state: merged, offlineReport };
-    } catch {
-      return { state: createInitialState(), offlineReport: null };
     }
+    merged.lastSavedAt = now;
+    return { state: merged, offlineReport };
   }
 
   private emit(): void {
@@ -196,6 +185,12 @@ class GameStore {
     }
   }
 
+  private emitSaved(savedAt: number): void {
+    for (const l of this.saveListeners) {
+      l(savedAt);
+    }
+  }
+
   public subscribe = (listener: Listener): (() => void) => {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -206,6 +201,11 @@ class GameStore {
     return () => this.effectListeners.delete(listener);
   };
 
+  public subscribeSaves = (listener: SaveListener): (() => void) => {
+    this.saveListeners.add(listener);
+    return () => this.saveListeners.delete(listener);
+  };
+
   public getState = (): GameState => this.state;
 
   public getOfflineReport = (): OfflineEarningsReport | null => this.offlineReport;
@@ -213,27 +213,50 @@ class GameStore {
   public dismissOfflineReport(): void {
     if (!this.offlineReport) return;
     this.offlineReport = null;
-    this.saveNow();
+    this.saveNow(true);
     this.emit();
   }
 
-  public saveNow(): void {
-    try {
-      const toSave: GameState = {
-        ...this.state,
-        lastSavedAt: Date.now(),
-      };
-      localStorage.setItem(SAVE_KEY, JSON.stringify(toSave));
-      this.lastAutoSave = Date.now();
-    } catch {
-      // Ignore storage quota errors
+  public saveNow(notifyIndicator = false): number {
+    const now = Date.now();
+    this.state = {
+      ...this.state,
+      lastSavedAt: now,
+    };
+    const ok = persistState(this.state);
+    this.lastAutoSave = now;
+    if (ok && notifyIndicator) {
+      this.emitSaved(now);
     }
+    return now;
+  }
+
+  public exportCode(): string {
+    this.saveNow(false);
+    return exportSaveCode(this.state);
+  }
+
+  public restoreFromSaveCode(code: string): { ok: true } | { ok: false; error: string } {
+    const result = importSaveCode(code);
+    if (!result.ok) {
+      return result;
+    }
+    this.state = {
+      ...result.state,
+      lastSavedAt: Date.now(),
+    };
+    this.offlineReport = null;
+    persistState(this.state);
+    this.lastAutoSave = Date.now();
+    this.emitSaved(this.lastAutoSave);
+    this.emit();
+    return { ok: true };
   }
 
   public updateState(updater: (prev: GameState) => GameState, persist = false): void {
     this.state = updater(this.state);
     if (persist) {
-      this.saveNow();
+      this.saveNow(true);
     }
     this.emit();
   }
@@ -242,21 +265,46 @@ class GameStore {
     const s = this.state;
     if (!s.ribbonCut) return;
 
+    const now = Date.now();
     let changed = false;
     let nextPower = s.power;
+    const surgeActive = s.powerSurgeUntil > now;
+    const rushActive = s.rushBoostUntil > now;
 
-    // Power drains ~1% every 6 seconds while playing
-    if (nextPower > 0) {
+    // Clear expired boost timestamps cleanly
+    let nextSurgeUntil = s.powerSurgeUntil;
+    if (nextSurgeUntil > 0 && now >= nextSurgeUntil) {
+      nextSurgeUntil = 0;
+      changed = true;
+    }
+
+    let nextRushUntil = s.rushBoostUntil;
+    if (nextRushUntil > 0 && now >= nextRushUntil) {
+      nextRushUntil = 0;
+      changed = true;
+    }
+
+    // Power drains ~1% every 7 seconds while playing (0% drain during Power Surge!)
+    if (surgeActive) {
+      if (nextPower < 100) {
+        nextPower = 100;
+        changed = true;
+      }
+      this.powerDrainAccumulator = 0;
+    } else if (nextPower > 0) {
       this.powerDrainAccumulator += dtSec;
-      if (this.powerDrainAccumulator >= 6) {
-        const drop = Math.floor(this.powerDrainAccumulator / 6);
-        this.powerDrainAccumulator -= drop * 6;
+      if (this.powerDrainAccumulator >= 7) {
+        const drop = Math.floor(this.powerDrainAccumulator / 7);
+        this.powerDrainAccumulator -= drop * 7;
         nextPower = Math.max(0, nextPower - drop);
         changed = true;
       }
     }
 
-    const powerSpeedMult = nextPower <= 0 ? 0 : nextPower > 50 ? 1.2 : 1.0;
+    // Rent speed multipliers: Power (>50% = 1.2x), Power Surge (+25%), 2-Min Rush Boost (2x)
+    let speedMult = nextPower <= 0 && !surgeActive ? 0 : nextPower > 50 || surgeActive ? 1.2 : 1.0;
+    if (surgeActive) speedMult *= 1.25;
+    if (rushActive) speedMult *= 2.0;
 
     let roomsChanged = false;
     const nextRooms = s.rooms.map((room) => {
@@ -279,8 +327,9 @@ class GameStore {
         return { ...room, progress: nextProg };
       }
 
-      if (room.state === 'open' && !room.rentReady && powerSpeedMult > 0) {
-        const nextProg = room.progress + (dtSec * powerSpeedMult) / def.rentCycleSec;
+      const onFire = Boolean(room.fireTapsRemaining && room.fireTapsRemaining > 0);
+      if (room.state === 'open' && !room.rentReady && !onFire && speedMult > 0) {
+        const nextProg = room.progress + (dtSec * speedMult) / def.rentCycleSec;
         roomsChanged = true;
         if (nextProg >= 1) {
           return { ...room, progress: 1, rentReady: true };
@@ -291,7 +340,6 @@ class GameStore {
       return room;
     });
 
-    const now = Date.now();
     let nextActiveVip = s.activeVip;
     if (nextActiveVip && now >= nextActiveVip.expiresAt) {
       nextActiveVip = null;
@@ -304,41 +352,56 @@ class GameStore {
       changed = true;
     }
 
+    // Dr. Monu-Pli Chance Card timer (every 3-5 minutes of active play)
+    let nextChanceReady = s.chanceCardReady;
+    let nextChanceAt = s.nextChanceCardAt;
+    if (!nextChanceReady && now >= nextChanceAt && getOpenRooms(s).length > 0) {
+      nextChanceReady = true;
+      changed = true;
+    }
+
     if (changed || roomsChanged) {
       this.state = {
         ...s,
         power: nextPower,
+        powerSurgeUntil: nextSurgeUntil,
+        rushBoostUntil: nextRushUntil,
         rooms: roomsChanged ? nextRooms : s.rooms,
         activeVip: nextActiveVip,
         activeBurglar: nextActiveBurglar,
+        chanceCardReady: nextChanceReady,
+        nextChanceCardAt: nextChanceAt,
       };
       this.emit();
     }
 
-    // Periodic VIP check-in (every 20-35s)
+    // Periodic VIP check-in (cozy 65-110s spacing)
     if (!this.state.activeVip && now >= this.nextVipCheckAt) {
-      this.nextVipCheckAt = now + 20000 + Math.random() * 15000;
+      this.nextVipCheckAt = now + 65000 + Math.random() * 45000;
       this.trySpawnVip();
     }
 
-    // Periodic Burglar spawn (every 60-90s)
+    // Periodic Burglar spawn (cozy 160-240s spacing)
     if (!this.state.activeBurglar && now >= this.nextBurglarCheckAt) {
-      this.nextBurglarCheckAt = now + 60000 + Math.random() * 30000;
+      this.nextBurglarCheckAt = now + 160000 + Math.random() * 80000;
       this.trySpawnBurglar();
     }
 
-    if (now - this.lastAutoSave >= 5000) {
-      this.saveNow();
+    // Throttled 3-second backup autosave
+    if (now - this.lastAutoSave >= AUTOSAVE_INTERVAL_MS) {
+      this.saveNow(false);
     }
   }
 
   public cutRibbon(): void {
     if (this.state.ribbonCut) return;
+    const now = Date.now();
     this.updateState(
       (prev) => ({
         ...prev,
         ribbonCut: true,
         cash: prev.cash + 500,
+        nextChanceCardAt: now + 180000 + Math.floor(Math.random() * 120000),
       }),
       true
     );
@@ -377,6 +440,45 @@ class GameStore {
     return true;
   }
 
+  public buyExtraFloor(hotelId: HotelId): boolean {
+    if (!this.state.unlockedHotels[hotelId]) return false;
+    const currentExtra = this.state.extraFloors[hotelId] ?? 0;
+    if (currentExtra >= MAX_EXTRA_FLOORS) return false;
+    const cost = getExtraFloorCost(currentExtra);
+    if (cost === null || this.state.goldBars < cost) return false;
+
+    this.updateState(
+      (prev) => ({
+        ...prev,
+        goldBars: prev.goldBars - cost,
+        extraFloors: {
+          ...prev.extraFloors,
+          [hotelId]: currentExtra + 1,
+        },
+      }),
+      true
+    );
+    this.emitEffect({ type: 'confetti' });
+    return true;
+  }
+
+  public activatePowerSurge(): boolean {
+    if (this.state.goldBars < POWER_SURGE_COST_GOLD) return false;
+    const now = Date.now();
+    this.updateState(
+      (prev) => ({
+        ...prev,
+        goldBars: prev.goldBars - POWER_SURGE_COST_GOLD,
+        power: 100,
+        powerSurgeUntil: Math.max(now, prev.powerSurgeUntil) + POWER_SURGE_DURATION_MS,
+      }),
+      true
+    );
+    this.emitEffect({ type: 'power' });
+    this.emitEffect({ type: 'confetti' });
+    return true;
+  }
+
   public placeRoom(
     hotelId: HotelId,
     floorIndex: number,
@@ -385,6 +487,7 @@ class GameStore {
   ): boolean {
     const def = ROOMS[roomId];
     if (!this.state.unlockedHotels[hotelId]) return false;
+    if (floorIndex < 0 || floorIndex >= getHotelFloorCount(this.state, hotelId)) return false;
     if (this.state.cash < def.cost) return false;
 
     if (def.kind === 'attraction') {
@@ -450,6 +553,7 @@ class GameStore {
   public collectRent(uid: string): number {
     const room = this.state.rooms.find((r) => r.uid === uid);
     if (!room || room.state !== 'open' || !room.rentReady) return 0;
+    if (room.fireTapsRemaining && room.fireTapsRemaining > 0) return 0;
 
     const payout = getRoomRentPayout(this.state, room);
     this.updateState(
@@ -534,6 +638,9 @@ class GameStore {
   public moveRoom(uid: string, targetFloorIndex: number, targetSlotIndex: 0 | 1): boolean {
     const room = this.state.rooms.find((r) => r.uid === uid);
     if (!room) return false;
+    if (targetFloorIndex < 0 || targetFloorIndex >= getHotelFloorCount(this.state, room.hotelId)) {
+      return false;
+    }
     const def = ROOMS[room.roomId];
     if (def.kind === 'attraction') {
       if (!isFloorEmpty(this.state, room.hotelId, targetFloorIndex, uid)) return false;
@@ -561,6 +668,31 @@ class GameStore {
     return true;
   }
 
+  public tapRoomFire(uid: string): { extinguished: boolean; remaining: number; repairCost: number } | null {
+    const room = this.state.rooms.find((r) => r.uid === uid);
+    if (!room || !room.fireTapsRemaining || room.fireTapsRemaining <= 0) return null;
+
+    const remaining = room.fireTapsRemaining - 1;
+    const extinguished = remaining <= 0;
+    // Free tap-repair if low on cash (< $150), otherwise a small $50 repair fee
+    const repairCost = extinguished && this.state.cash >= 150 ? 50 : 0;
+
+    this.updateState(
+      (prev) => ({
+        ...prev,
+        cash: Math.max(0, prev.cash - repairCost),
+        rooms: prev.rooms.map((r) =>
+          r.uid === uid
+            ? { ...r, fireTapsRemaining: extinguished ? undefined : remaining }
+            : r
+        ),
+      }),
+      extinguished
+    );
+    this.emitEffect({ type: extinguished ? 'confetti' : 'water' });
+    return { extinguished, remaining, repairCost };
+  }
+
   public tapDynamo(): { powerGain: number; cashBonus: number } {
     if (this.state.power >= 100) {
       return { powerGain: 0, cashBonus: 0 };
@@ -584,10 +716,10 @@ class GameStore {
     this.updateState((prev) => ({ ...prev, muted: !prev.muted }), true);
   }
 
-  public trySpawnVip(): boolean {
-    if (this.state.activeVip) return false;
+  public trySpawnVip(): VipId | null {
+    if (this.state.activeVip) return null;
     const pick = pickWeightedVipAndRoom(this.state);
-    if (!pick) return false;
+    if (!pick) return null;
     const now = Date.now();
     this.updateState(
       (prev) => ({
@@ -597,13 +729,13 @@ class GameStore {
           roomUid: pick.room.uid,
           hotelId: pick.room.hotelId,
           arrivedAt: now,
-          expiresAt: now + 45000,
+          expiresAt: now + 60000,
         },
       }),
       false
     );
     this.emitEffect({ type: 'vip', vipId: pick.vip.id });
-    return true;
+    return pick.vip.id;
   }
 
   public collectVipTip(
@@ -615,7 +747,7 @@ class GameStore {
     if (!room) return null;
 
     const vip = VIPS[visit.vipId];
-    const cashTip = getRoomRentPayout(this.state, room) * 5;
+    const cashTip = getRoomRentPayout(this.state, room) * 4;
     const goldBars = vip.goldBarReward;
     const newlyDiscovered = !this.state.discoveredVips.includes(vip.id);
 
@@ -640,7 +772,9 @@ class GameStore {
   public trySpawnBurglar(): boolean {
     if (this.state.activeBurglar) return false;
     const candidates = getOpenRooms(this.state).filter(
-      (r) => this.state.activeVip?.roomUid !== r.uid
+      (r) =>
+        this.state.activeVip?.roomUid !== r.uid &&
+        !(r.fireTapsRemaining && r.fireTapsRemaining > 0)
     );
     if (candidates.length === 0) return false;
     const target = candidates[Math.floor(Math.random() * candidates.length)];
@@ -652,7 +786,7 @@ class GameStore {
           roomUid: target.uid,
           hotelId: target.hotelId,
           spawnedAt: now,
-          expiresAt: now + 15000,
+          expiresAt: now + 22000,
         },
       }),
       false
@@ -678,10 +812,198 @@ class GameStore {
     return { cash, goldBars };
   }
 
+  public triggerChanceCardReady(): void {
+    this.updateState((prev) => ({ ...prev, chanceCardReady: true }), false);
+  }
+
+  public drawChanceCard(): ChanceCardOutcome {
+    const now = Date.now();
+    const nextAt = now + 180000 + Math.floor(Math.random() * 120000); // 3-5 minutes
+    const openRooms = getOpenRooms(this.state).filter(
+      (r) =>
+        !(r.fireTapsRemaining && r.fireTapsRemaining > 0) &&
+        this.state.activeVip?.roomUid !== r.uid &&
+        this.state.activeBurglar?.roomUid !== r.uid
+    );
+
+    // Weighted pool: 4 positive, 2 negative (balanced & cozy)
+    const pool: ChanceCardOutcome['type'][] = [
+      'gold_windfall',
+      'rush_boost',
+      'vip_buzz',
+      'grand_tip',
+      'plumbing_bill',
+    ];
+    if (openRooms.length > 0) {
+      pool.push('room_fire');
+    }
+
+    const picked = pool[Math.floor(Math.random() * pool.length)];
+
+    if (picked === 'room_fire' && openRooms.length > 0) {
+      const target = openRooms[Math.floor(Math.random() * openRooms.length)];
+      const roomName = ROOMS[target.roomId].shortName;
+      this.updateState(
+        (prev) => ({
+          ...prev,
+          chanceCardReady: false,
+          nextChanceCardAt: nextAt,
+          rooms: prev.rooms.map((r) =>
+            r.uid === target.uid ? { ...r, fireTapsRemaining: 4 } : r
+          ),
+        }),
+        true
+      );
+      return {
+        type: 'room_fire',
+        title: 'Room Fire!',
+        subtitle: `Smoke in ${roomName}! Tap the room 4 times to extinguish & repair it.`,
+        isPositive: false,
+        roomUid: target.uid,
+      };
+    }
+
+    if (picked === 'gold_windfall') {
+      const goldDelta = 3 + Math.floor(Math.random() * 3); // +3 to +5 Gold Bars
+      this.updateState(
+        (prev) => ({
+          ...prev,
+          goldBars: prev.goldBars + goldDelta,
+          chanceCardReady: false,
+          nextChanceCardAt: nextAt,
+        }),
+        true
+      );
+      this.emitEffect({ type: 'confetti' });
+      return {
+        type: 'gold_windfall',
+        title: 'Gold Bar Windfall!',
+        subtitle: `Dr. Monu-Pli awards your hotel +${goldDelta} gleaming Gold Bars!`,
+        isPositive: true,
+        goldDelta,
+      };
+    }
+
+    if (picked === 'rush_boost') {
+      this.updateState(
+        (prev) => ({
+          ...prev,
+          rushBoostUntil: Math.max(now, prev.rushBoostUntil) + RUSH_BOOST_DURATION_MS,
+          chanceCardReady: false,
+          nextChanceCardAt: nextAt,
+        }),
+        true
+      );
+      this.emitEffect({ type: 'confetti' });
+      return {
+        type: 'rush_boost',
+        title: '2-Minute Rush Boost!',
+        subtitle: 'All rooms generate rent at 2x speed for the next 2 minutes!',
+        isPositive: true,
+      };
+    }
+
+    if (picked === 'vip_buzz') {
+      const pick = !this.state.activeVip ? pickWeightedVipAndRoom(this.state) : null;
+      if (pick) {
+        this.updateState(
+          (prev) => ({
+            ...prev,
+            chanceCardReady: false,
+            nextChanceCardAt: nextAt,
+            activeVip: {
+              vipId: pick.vip.id,
+              roomUid: pick.room.uid,
+              hotelId: pick.room.hotelId,
+              arrivedAt: now,
+              expiresAt: now + 60000,
+            },
+          }),
+          true
+        );
+        this.emitEffect({ type: 'vip', vipId: pick.vip.id });
+        return {
+          type: 'vip_buzz',
+          title: 'Word-of-Mouth Buzz!',
+          subtitle: `${pick.vip.name} heard great things and just checked into ${ROOMS[pick.room.roomId].shortName}!`,
+          isPositive: true,
+          vipId: pick.vip.id,
+          roomUid: pick.room.uid,
+        };
+      }
+      // Graceful fallback when no VIP is eligible yet
+      const bonus = 300;
+      this.updateState(
+        (prev) => ({
+          ...prev,
+          cash: prev.cash + bonus,
+          chanceCardReady: false,
+          nextChanceCardAt: nextAt,
+        }),
+        true
+      );
+      this.emitEffect({ type: 'coins', amount: bonus });
+      return {
+        type: 'vip_buzz',
+        title: 'Word-of-Mouth Buzz!',
+        subtitle: `Great press brought in +$${bonus} in walk-in tips! Build more room variety to summon VIPs.`,
+        isPositive: true,
+        cashDelta: bonus,
+      };
+    }
+
+    if (picked === 'plumbing_bill') {
+      const rawBill = Math.round(this.state.cash * 0.08);
+      const maxSafeBill = Math.max(0, this.state.cash - 50);
+      const bill = Math.min(400, rawBill, maxSafeBill);
+      this.updateState(
+        (prev) => ({
+          ...prev,
+          cash: Math.max(0, prev.cash - bill),
+          chanceCardReady: false,
+          nextChanceCardAt: nextAt,
+        }),
+        true
+      );
+      return {
+        type: 'plumbing_bill',
+        title: 'Minor Plumbing Bill',
+        subtitle:
+          bill > 0
+            ? `A leaky rooftop pipe cost $${bill} to patch up. Good as new!`
+            : 'The plumber waved the fee on the house today!',
+        isPositive: false,
+        cashDelta: -bill,
+      };
+    }
+
+    // Default / grand_tip: scales with open rooms & hotel progress ($250-$1,200)
+    const openCount = getOpenRooms(this.state).length;
+    const uniqueCount = getUniqueOpenRoomTypes(this.state).size;
+    const tip = Math.min(1200, Math.max(250, 250 + openCount * 65 + uniqueCount * 55));
+    this.updateState(
+      (prev) => ({
+        ...prev,
+        cash: prev.cash + tip,
+        chanceCardReady: false,
+        nextChanceCardAt: nextAt,
+      }),
+      true
+    );
+    this.emitEffect({ type: 'coins', amount: tip });
+    return {
+      type: 'grand_tip',
+      title: 'Grand Tip Bonus!',
+      subtitle: `Delighted guests left a generous +$${tip.toLocaleString()} tip at the front desk!`,
+      isPositive: true,
+      cashDelta: tip,
+    };
+  }
+
   public collectFallingBill(): number {
     const uniqueCount = getUniqueOpenRoomTypes(this.state).size;
-    const amount = Math.min(100, 25 + uniqueCount * 8);
-    this.updateState((prev) => ({ ...prev, cash: prev.cash + amount }), false);
+    const amount = Math.min(120, 35 + uniqueCount * 10);
+    this.updateState((prev) => ({ ...prev, cash: prev.cash + amount }), true);
     return amount;
   }
 
@@ -694,8 +1016,12 @@ class GameStore {
     this.updateState((prev) => ({ ...prev, cash: prev.cash + amount }), true);
   }
 
+  public addGoldBars(amount: number): void {
+    this.updateState((prev) => ({ ...prev, goldBars: prev.goldBars + amount }), true);
+  }
+
   public resetSave(): void {
-    localStorage.removeItem(SAVE_KEY);
+    clearAllSaves();
     this.state = createInitialState();
     this.offlineReport = null;
     this.emit();

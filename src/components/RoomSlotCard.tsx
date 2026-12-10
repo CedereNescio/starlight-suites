@@ -1,9 +1,19 @@
 import React, { useState } from 'react';
-import { Hammer, Paintbrush, Sparkles, Star, Plus, Move, DollarSign, ShieldAlert } from 'lucide-react';
+import {
+  Hammer,
+  Paintbrush,
+  Sparkles,
+  Star,
+  Plus,
+  Move,
+  DollarSign,
+  ShieldAlert,
+  Flame,
+} from 'lucide-react';
 import { GameState, RoomInstance } from '../game/types';
 import { ROOMS, VIPS, assetUrl } from '../game/data';
 import { ART_ASSETS_READY } from '../game/artConfig';
-import { getRoomRentPayout } from '../game/store';
+import { getRoomRentPayout, isPowerSurgeActive } from '../game/store';
 
 interface RoomSlotCardProps {
   state: GameState;
@@ -19,6 +29,7 @@ interface RoomSlotCardProps {
   onInspectRoom: (room: RoomInstance) => void;
   onTapVip?: (room: RoomInstance, e: React.MouseEvent) => void;
   onTapBurglar?: (room: RoomInstance, e: React.MouseEvent) => void;
+  onTapRoomFire?: (room: RoomInstance, e: React.MouseEvent) => void;
 }
 
 export const RoomSlotCard: React.FC<RoomSlotCardProps> = ({
@@ -35,6 +46,7 @@ export const RoomSlotCard: React.FC<RoomSlotCardProps> = ({
   onInspectRoom,
   onTapVip,
   onTapBurglar,
+  onTapRoomFire,
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
 
@@ -69,14 +81,20 @@ export const RoomSlotCard: React.FC<RoomSlotCardProps> = ({
   }
 
   const def = ROOMS[room.roomId];
-  const powerOut = state.power <= 0;
+  const powerOut = !isPowerSurgeActive(state) && state.power <= 0;
   const payout = getRoomRentPayout(state, room);
   const hasVip = state.activeVip?.roomUid === room.uid;
   const vipDef = hasVip && state.activeVip ? VIPS[state.activeVip.vipId] : null;
   const hasBurglar = state.activeBurglar?.roomUid === room.uid;
+  const fireTaps = room.fireTapsRemaining ?? 0;
+  const hasFire = fireTaps > 0;
 
   const handleCardClick = (e: React.MouseEvent) => {
     if (moveModeActive) return;
+    if (hasFire && onTapRoomFire) {
+      onTapRoomFire(room, e);
+      return;
+    }
     if (hasBurglar && onTapBurglar) {
       onTapBurglar(room, e);
       return;
@@ -230,7 +248,7 @@ export const RoomSlotCard: React.FC<RoomSlotCardProps> = ({
       )}
 
       {/* Open Room: Rent Progress Ring or Bouncing Cash Icon */}
-      {room.state === 'open' && !hasVip && !hasBurglar && (
+      {room.state === 'open' && !hasVip && !hasBurglar && !hasFire && (
         <>
           {room.rentReady ? (
             <div
@@ -271,6 +289,22 @@ export const RoomSlotCard: React.FC<RoomSlotCardProps> = ({
             </div>
           )}
         </>
+      )}
+
+      {/* Room Fire Overlay (Chance Card Event) */}
+      {hasFire && (
+        <div
+          className="absolute inset-0 z-25 flex flex-col items-center justify-center bg-gradient-to-t from-[#EA580C]/70 via-[#78350F]/45 to-[#1F2937]/40 animate-pulse"
+          data-testid="room-fire-overlay"
+        >
+          <div className="flex items-center gap-1 animate-gentle-bob">
+            <Flame className="w-8 h-8 text-[#EF4444] fill-[#FDE047] stroke-[2.5] drop-shadow-[0_2px_0_#2D1E1A]" />
+            <Flame className="w-6 h-6 text-[#F97316] fill-[#FEF08A] stroke-[2.5] -ml-3" />
+          </div>
+          <span className="mt-1 bg-[#EF4444] text-white border-2 border-[#2D1E1A] rounded-full px-2.5 py-0.5 font-display font-bold text-[10px] leading-none shadow-sm">
+            TAP x{fireTaps} TO PUT OUT!
+          </span>
+        </div>
       )}
 
       {/* VIP Inside Room */}

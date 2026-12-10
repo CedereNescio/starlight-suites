@@ -1,0 +1,304 @@
+import { HOTELS, MAX_EXTRA_FLOORS, ROOMS, VIPS } from './data';
+import { GameState, HotelId, PropertyId, RoomId, RoomInstance, RoomState, VipId } from './types';
+
+export const CURRENT_SAVE_VERSION = 2;
+export const SAVE_KEY_V2 = 'starlight_suites_save_v2';
+export const SAVE_KEY_V1 = 'starlight_suites_save_v1';
+const SAVE_CODE_PREFIX = 'SS2:';
+
+const VALID_VIEWS = new Set<PropertyId>(['power_co', 'sunset_inn', 'grand_palace']);
+const VALID_ROOM_STATES = new Set<RoomState>([
+  'framing',
+  'building',
+  'unpainted',
+  'painting',
+  'ready_to_open',
+  'open',
+]);
+
+export function createInitialState(): GameState {
+  const now = Date.now();
+  return {
+    saveVersion: CURRENT_SAVE_VERSION,
+    version: CURRENT_SAVE_VERSION,
+    cash: 0,
+    goldBars: 2,
+    power: 100,
+    ribbonCut: false,
+    activeView: 'sunset_inn',
+    unlockedHotels: {
+      sunset_inn: true,
+      grand_palace: false,
+    },
+    extraFloors: {
+      sunset_inn: 0,
+      grand_palace: 0,
+    },
+    rooms: [],
+    discoveredVips: [],
+    unseenVipIds: [],
+    activeVip: null,
+    activeBurglar: null,
+    powerSurgeUntil: 0,
+    rushBoostUntil: 0,
+    chanceCardReady: false,
+    nextChanceCardAt: now + 180000 + Math.floor(Math.random() * 120000),
+    muted: false,
+    lastSavedAt: now,
+    totalRentCollected: 0,
+    totalVipsServed: 0,
+  };
+}
+
+function clampNumber(val: unknown, fallback: number, min = 0, max = Number.MAX_SAFE_INTEGER): number {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return fallback;
+  return Math.min(max, Math.max(min, val));
+}
+
+function sanitizeRooms(rawRooms: unknown): RoomInstance[] {
+  if (!Array.isArray(rawRooms)) return [];
+  const valid: RoomInstance[] = [];
+  for (const item of rawRooms) {
+    if (!item || typeof item !== 'object') continue;
+    const r = item as Record<string, unknown>;
+    const roomId = r.roomId as RoomId;
+    const hotelId = r.hotelId as HotelId;
+    if (!ROOMS[roomId] || !HOTELS[hotelId]) continue;
+
+    const rawState = r.state as RoomState;
+    const state: RoomState = VALID_ROOM_STATES.has(rawState) ? rawState : 'open';
+    const starVal = r.star === 2 ? 2 : r.star === 3 ? 3 : 1;
+    const slotVal: 0 | 1 = ROOMS[roomId].kind === 'attraction' ? 0 : r.slotIndex === 1 ? 1 : 0;
+    const floorIndex = Math.max(0, Math.floor(clampNumber(r.floorIndex, 0, 0, 20)));
+    const fireTaps = Math.max(0, Math.floor(clampNumber(r.fireTapsRemaining, 0, 0, 10)));
+
+    valid.push({
+      uid:
+        typeof r.uid === 'string' && r.uid.length > 0
+          ? r.uid
+          : `migrated_${Date.now().toString(36)}_${valid.length}`,
+      roomId,
+      hotelId,
+      floorIndex,
+      slotIndex: slotVal,
+      star: starVal,
+      state,
+      progress: clampNumber(r.progress, 0, 0, 1),
+      rentReady: Boolean(r.rentReady),
+      fireTapsRemaining: fireTaps > 0 ? fireTaps : undefined,
+    });
+  }
+  return valid;
+}
+
+function sanitizeVipList(rawList: unknown): VipId[] {
+  if (!Array.isArray(rawList)) return [];
+  const unique = new Set<VipId>();
+  for (const id of rawList) {
+    if (typeof id === 'string' && id in VIPS) {
+      unique.add(id as VipId);
+    }
+  }
+  return Array.from(unique);
+}
+
+/**
+ * Non-destructive migrator that upgrades v1.0 saves (saveVersion undefined / version: 1)
+ * and validates v2 saves without ever wiping existing player progress.
+ */
+export function migrateSaveData(raw: unknown): GameState | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const parsed = raw as Record<string, unknown>;
+  const base = createInitialState();
+  const now = Date.now();
+
+  const rawUnlocked =
+    parsed.unlockedHotels && typeof parsed.unlockedHotels === 'object'
+      ? (parsed.unlockedHotels as Record<string, unknown>)
+      : {};
+
+  const rawExtra =
+    parsed.extraFloors && typeof parsed.extraFloors === 'object'
+      ? (parsed.extraFloors as Record<string, unknown>)
+      : {};
+
+  const rooms = sanitizeRooms(parsed.rooms);
+  const discoveredVips = sanitizeVipList(parsed.discoveredVips);
+  const unseenVipIds = sanitizeVipList(parsed.unseenVipIds);
+
+  const activeViewCandidate = parsed.activeView as PropertyId;
+  const activeView: PropertyId = VALID_VIEWS.has(activeViewCandidate)
+    ? activeViewCandidate
+    : base.activeView;
+
+  // Validate active VIP / Burglar still reference existing rooms & are unexpired
+  const roomUids = new Set(rooms.map((r) => r.uid));
+  const rawVip = parsed.activeVip as GameState['activeVip'] | undefined;
+  const activeVip =
+    rawVip &&
+    typeof rawVip === 'object' &&
+    rawVip.vipId in VIPS &&
+    roomUids.has(rawVip.roomUid) &&
+    typeof rawVip.expiresAt === 'number' &&
+    rawVip.expiresAt > now
+      ? rawVip
+      : null;
+
+  const rawBurglar = parsed.activeBurglar as GameState['activeBurglar'] | undefined;
+  const activeBurglar =
+    rawBurglar &&
+    typeof rawBurglar === 'object' &&
+    roomUids.has(rawBurglar.roomUid) &&
+    typeof rawBurglar.expiresAt === 'number' &&
+    rawBurglar.expiresAt > now
+      ? rawBurglar
+      : null;
+
+  const powerSurgeUntil = clampNumber(parsed.powerSurgeUntil, 0, 0);
+  const rushBoostUntil = clampNumber(parsed.rushBoostUntil, 0, 0);
+  const nextChanceCardAt =
+    typeof parsed.nextChanceCardAt === 'number' && Number.isFinite(parsed.nextChanceCardAt)
+      ? parsed.nextChanceCardAt
+      : base.nextChanceCardAt;
+
+  return {
+    saveVersion: CURRENT_SAVE_VERSION,
+    version: CURRENT_SAVE_VERSION,
+    cash: Math.floor(clampNumber(parsed.cash, base.cash, 0)),
+    goldBars: Math.floor(clampNumber(parsed.goldBars, base.goldBars, 0)),
+    power: clampNumber(parsed.power, base.power, 0, 100),
+    ribbonCut: Boolean(parsed.ribbonCut),
+    activeView,
+    unlockedHotels: {
+      sunset_inn: rawUnlocked.sunset_inn !== undefined ? Boolean(rawUnlocked.sunset_inn) : true,
+      grand_palace: Boolean(rawUnlocked.grand_palace),
+    },
+    extraFloors: {
+      sunset_inn: Math.floor(clampNumber(rawExtra.sunset_inn, 0, 0, MAX_EXTRA_FLOORS)),
+      grand_palace: Math.floor(clampNumber(rawExtra.grand_palace, 0, 0, MAX_EXTRA_FLOORS)),
+    },
+    rooms,
+    discoveredVips,
+    unseenVipIds,
+    activeVip,
+    activeBurglar,
+    powerSurgeUntil: powerSurgeUntil > now ? powerSurgeUntil : 0,
+    rushBoostUntil: rushBoostUntil > now ? rushBoostUntil : 0,
+    chanceCardReady: Boolean(parsed.chanceCardReady),
+    nextChanceCardAt,
+    muted: Boolean(parsed.muted),
+    lastSavedAt: clampNumber(parsed.lastSavedAt, now, 0),
+    totalRentCollected: Math.floor(clampNumber(parsed.totalRentCollected, 0, 0)),
+    totalVipsServed: Math.floor(clampNumber(parsed.totalVipsServed, 0, 0)),
+  };
+}
+
+export function loadSavedState(): { state: GameState; migratedFromV1: boolean } {
+  try {
+    const rawV2 = localStorage.getItem(SAVE_KEY_V2);
+    if (rawV2) {
+      const parsed = JSON.parse(rawV2);
+      const migrated = migrateSaveData(parsed);
+      if (migrated) {
+        return { state: migrated, migratedFromV1: false };
+      }
+    }
+
+    const rawV1 = localStorage.getItem(SAVE_KEY_V1);
+    if (rawV1) {
+      const parsed = JSON.parse(rawV1);
+      const migrated = migrateSaveData(parsed);
+      if (migrated) {
+        // Immediately persist upgraded v2 copy without deleting v1 backup
+        persistState(migrated);
+        return { state: migrated, migratedFromV1: true };
+      }
+    }
+  } catch {
+    // Fall through to initial state on parse error
+  }
+  return { state: createInitialState(), migratedFromV1: false };
+}
+
+export function persistState(state: GameState): boolean {
+  try {
+    const payload: GameState = {
+      ...state,
+      saveVersion: CURRENT_SAVE_VERSION,
+      version: CURRENT_SAVE_VERSION,
+      lastSavedAt: Date.now(),
+    };
+    localStorage.setItem(SAVE_KEY_V2, JSON.stringify(payload));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function clearAllSaves(): void {
+  try {
+    localStorage.removeItem(SAVE_KEY_V2);
+    localStorage.removeItem(SAVE_KEY_V1);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function exportSaveCode(state: GameState): string {
+  const payload: GameState = {
+    ...state,
+    saveVersion: CURRENT_SAVE_VERSION,
+    version: CURRENT_SAVE_VERSION,
+    lastSavedAt: Date.now(),
+  };
+  const json = JSON.stringify(payload);
+  const bytes = new TextEncoder().encode(json);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return SAVE_CODE_PREFIX + btoa(binary);
+}
+
+export function importSaveCode(
+  code: string
+): { ok: true; state: GameState } | { ok: false; error: string } {
+  const trimmed = code.trim();
+  if (!trimmed) {
+    return { ok: false, error: 'Please paste a save code first.' };
+  }
+  try {
+    let jsonStr: string;
+    if (trimmed.startsWith(SAVE_CODE_PREFIX)) {
+      const b64 = trimmed.slice(SAVE_CODE_PREFIX.length);
+      const binary = atob(b64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      jsonStr = new TextDecoder().decode(bytes);
+    } else if (trimmed.startsWith('{')) {
+      jsonStr = trimmed;
+    } else {
+      // Try raw base64 fallback
+      const binary = atob(trimmed);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      jsonStr = new TextDecoder().decode(bytes);
+    }
+
+    const parsed = JSON.parse(jsonStr);
+    if (!parsed || typeof parsed !== 'object' || !('cash' in parsed || 'rooms' in parsed)) {
+      return { ok: false, error: 'That does not look like a valid Starlight Suites save.' };
+    }
+    const migrated = migrateSaveData(parsed);
+    if (!migrated) {
+      return { ok: false, error: 'Could not read save data.' };
+    }
+    return { ok: true, state: migrated };
+  } catch {
+    return { ok: false, error: 'Invalid save code. Make sure you copied the entire code.' };
+  }
+}

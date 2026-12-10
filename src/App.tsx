@@ -1,8 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ShieldAlert } from 'lucide-react';
-import { FloatingText, HotelId, RoomId, RoomInstance } from './game/types';
+import {
+  ChanceCardOutcome,
+  FloatingText,
+  HotelId,
+  QueuedBanner,
+  RoomId,
+  RoomInstance,
+} from './game/types';
 import { HOTELS, ROOMS, VIPS } from './game/data';
-import { gameStore, isSlotOccupied, useGameState, useOfflineReport } from './game/store';
+import {
+  gameStore,
+  getHotelFloorCount,
+  isSlotOccupied,
+  useGameState,
+  useOfflineReport,
+} from './game/store';
 import { getEligibleVips } from './game/vipLogic';
 import { sfx } from './audio/sfx';
 import { TopHud } from './components/TopHud';
@@ -15,8 +27,13 @@ import { BuildMenuModal } from './components/BuildMenuModal';
 import { RoomInspectorModal } from './components/RoomInspectorModal';
 import { WelcomeBackModal } from './components/WelcomeBackModal';
 import { VipGuestbookModal } from './components/VipGuestbookModal';
-import { VipMarqueeBanner } from './components/VipMarqueeBanner';
+import { SettingsModal } from './components/SettingsModal';
+import { ChanceCardModal } from './components/ChanceCardModal';
+import { BannerQueueBar } from './components/BannerQueueBar';
 import { EffectsCanvas } from './components/EffectsCanvas';
+
+const BANNER_DISPLAY_MS = 5500;
+const BANNER_BREATHING_GAP_MS = 8000;
 
 export default function App() {
   const state = useGameState();
@@ -35,13 +52,41 @@ export default function App() {
   const [inspectingRoomUid, setInspectingRoomUid] = useState<string | null>(null);
   const [movingRoomUid, setMovingRoomUid] = useState<string | null>(null);
   const [guestbookOpen, setGuestbookOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [chanceModalOpen, setChanceModalOpen] = useState(false);
+  const [savedFlash, setSavedFlash] = useState(false);
   const [floatingTexts, setFloatingTexts] = useState<FloatingText[]>([]);
   const [debugBillTrigger, setDebugBillTrigger] = useState(0);
+
+  // Popup / Banner Queue Manager state
+  const [bannerQueue, setBannerQueue] = useState<QueuedBanner[]>([]);
+  const [activeBanner, setActiveBanner] = useState<QueuedBanner | null>(null);
+  const nextBannerAllowedAtRef = useRef<number>(0);
 
   const frameRef = useRef<HTMLDivElement | null>(null);
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const prevVipIdRef = useRef<string | null>(null);
   const prevBurglarUidRef = useRef<string | null>(null);
+  const prevChanceReadyRef = useRef<boolean>(state.chanceCardReady);
+  const savedFlashTimerRef = useRef<number | null>(null);
+
+  const enqueueBanner = useCallback(
+    (banner: Omit<QueuedBanner, 'id' | 'createdAt'>) => {
+      const entry: QueuedBanner = {
+        ...banner,
+        id: `bn_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        createdAt: Date.now(),
+      };
+      setBannerQueue((prev) => {
+        // Avoid duplicate banners of the same kind already waiting
+        if (prev.some((b) => b.kind === entry.kind && b.subtitle === entry.subtitle)) {
+          return prev;
+        }
+        return [...prev.slice(-5), entry];
+      });
+    },
+    []
+  );
 
   // Main game tick loop (10fps smooth UI updates)
   useEffect(() => {
@@ -55,35 +100,144 @@ export default function App() {
     return () => window.clearInterval(id);
   }, []);
 
-  // Save on tab hide/unload
+  // Bulletproof save flush on visibilitychange, pagehide, and beforeunload
   useEffect(() => {
-    const handleSave = () => gameStore.saveNow();
-    window.addEventListener('beforeunload', handleSave);
-    document.addEventListener('visibilitychange', handleSave);
+    const handleSaveFlush = () => {
+      gameStore.saveNow(false);
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        gameStore.saveNow(false);
+      }
+    };
+    window.addEventListener('beforeunload', handleSaveFlush);
+    window.addEventListener('pagehide', handleSaveFlush);
+    document.addEventListener('visibilitychange', handleVisibility);
     return () => {
-      window.removeEventListener('beforeunload', handleSave);
-      document.removeEventListener('visibilitychange', handleSave);
+      window.removeEventListener('beforeunload', handleSaveFlush);
+      window.removeEventListener('pagehide', handleSaveFlush);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, []);
 
-  // Audio notifications when VIP or Burglar arrives
+  // Flash subtle "Saved ✓" indicator when meaningful saves happen
+  useEffect(() => {
+    return gameStore.subscribeSaves(() => {
+      setSavedFlash(true);
+      if (savedFlashTimerRef.current) {
+        window.clearTimeout(savedFlashTimerRef.current);
+      }
+      savedFlashTimerRef.current = window.setTimeout(() => {
+        setSavedFlash(false);
+      }, 1600);
+    });
+  }, []);
+
+  // Enqueue VIP Check-In marquee & play fanfare
   useEffect(() => {
     const curVip = state.activeVip ? `${state.activeVip.vipId}_${state.activeVip.arrivedAt}` : null;
-    if (curVip && curVip !== prevVipIdRef.current) {
+    if (curVip && curVip !== prevVipIdRef.current && state.activeVip) {
       sfx.playVipFanfare();
+      const vip = VIPS[state.activeVip.vipId];
+      const room = state.rooms.find((r) => r.uid === state.activeVip?.roomUid);
+      const roomName = room ? ROOMS[room.roomId].shortName : 'your hotel';
+      enqueueBanner({
+        kind: 'vip',
+        title: 'VIP CHECK-IN!',
+        subtitle: `${vip.name} is in ${roomName}!`,
+        hotelId: state.activeVip.hotelId,
+      });
     }
     prevVipIdRef.current = curVip;
-  }, [state.activeVip]);
+  }, [state.activeVip, state.rooms, enqueueBanner]);
 
+  // Enqueue Burglar Alert & play siren
   useEffect(() => {
     const curBurg = state.activeBurglar
       ? `${state.activeBurglar.roomUid}_${state.activeBurglar.spawnedAt}`
       : null;
-    if (curBurg && curBurg !== prevBurglarUidRef.current) {
+    if (curBurg && curBurg !== prevBurglarUidRef.current && state.activeBurglar) {
       sfx.playBurglarAlert();
+      enqueueBanner({
+        kind: 'burglar',
+        title: 'BURGLAR ALERT!',
+        subtitle: 'Tap Sticky-Fingers Sal for $150 + 1 Gold!',
+        urgent: true,
+        hotelId: state.activeBurglar.hotelId,
+      });
     }
     prevBurglarUidRef.current = curBurg;
-  }, [state.activeBurglar]);
+  }, [state.activeBurglar, enqueueBanner]);
+
+  // Enqueue Dr. Monu-Pli Chance Card prompt when ready
+  useEffect(() => {
+    if (state.chanceCardReady && !prevChanceReadyRef.current) {
+      sfx.playOpen();
+      enqueueBanner({
+        kind: 'chance',
+        title: "DR. MONU-PLI'S CHANCE!",
+        subtitle: 'Tap to draw a golden Chance Card!',
+      });
+    }
+    prevChanceReadyRef.current = state.chanceCardReady;
+  }, [state.chanceCardReady, enqueueBanner]);
+
+  const anyModalOpen = Boolean(
+    buildTarget ||
+      inspectingRoomUid ||
+      guestbookOpen ||
+      settingsOpen ||
+      chanceModalOpen ||
+      offlineReport ||
+      !state.ribbonCut
+  );
+
+  // Banner Queue scheduler (enforces 8s breathing gap between non-urgent banners, never overlaps modals)
+  useEffect(() => {
+    if (anyModalOpen || activeBanner || bannerQueue.length === 0) return;
+
+    const next = bannerQueue[0];
+    const now = Date.now();
+    const waitMs = next.urgent ? 0 : Math.max(0, nextBannerAllowedAtRef.current - now);
+
+    const timer = window.setTimeout(() => {
+      setBannerQueue((prev) => prev.slice(1));
+      setActiveBanner(next);
+    }, waitMs);
+
+    return () => window.clearTimeout(timer);
+  }, [anyModalOpen, activeBanner, bannerQueue]);
+
+  // Auto-dismiss active banner cleanly and start the 8s breathing gap
+  useEffect(() => {
+    if (!activeBanner) return;
+    const timer = window.setTimeout(() => {
+      setActiveBanner(null);
+      nextBannerAllowedAtRef.current = Date.now() + BANNER_BREATHING_GAP_MS;
+    }, BANNER_DISPLAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [activeBanner]);
+
+  const dismissActiveBanner = useCallback(() => {
+    setActiveBanner(null);
+    nextBannerAllowedAtRef.current = Date.now() + BANNER_BREATHING_GAP_MS;
+  }, []);
+
+  const handleBannerAction = useCallback(
+    (banner: QueuedBanner) => {
+      dismissActiveBanner();
+      if (banner.kind === 'chance') {
+        if (state.chanceCardReady) {
+          setChanceModalOpen(true);
+        }
+        return;
+      }
+      if (banner.hotelId) {
+        gameStore.setActiveView(banner.hotelId);
+      }
+    },
+    [dismissActiveBanner, state.chanceCardReady]
+  );
 
   const spawnFloatingText = useCallback(
     (text: string, color: string, clientX?: number, clientY?: number) => {
@@ -105,7 +259,7 @@ export default function App() {
 
   const findFirstOpenSlot = useCallback(
     (hotelId: HotelId): { floorIndex: number; slotIndex: 0 | 1 } | null => {
-      const floors = HOTELS[hotelId].floors;
+      const floors = getHotelFloorCount(state, hotelId);
       for (let f = 0; f < floors; f++) {
         for (const s of [0, 1] as const) {
           if (!isSlotOccupied(state, hotelId, f, s)) {
@@ -196,6 +350,49 @@ export default function App() {
     }
   };
 
+  const handleActivatePowerSurge = () => {
+    if (gameStore.activatePowerSurge()) {
+      sfx.playOpen();
+      spawnFloatingText('⚡ 12-MIN POWER SURGE!', '#FDE047');
+      enqueueBanner({
+        kind: 'unlock',
+        title: 'POWER SURGE ACTIVE!',
+        subtitle: '0% power drain & +25% rent speed for 12 minutes!',
+      });
+    }
+  };
+
+  const handleBuyExtraFloor = (hotelId: HotelId) => {
+    if (gameStore.buyExtraFloor(hotelId)) {
+      sfx.playOpen();
+      const newCount = getHotelFloorCount(gameStore.getState(), hotelId);
+      spawnFloatingText(`FLOOR ${newCount} ADDED! ★`, '#FDE047');
+      enqueueBanner({
+        kind: 'unlock',
+        title: 'TOWER EXPANDED!',
+        subtitle: `${HOTELS[hotelId].shortName} now has ${newCount} floors!`,
+        hotelId,
+      });
+    }
+  };
+
+  const handleTapRoomFire = (room: RoomInstance, e: React.MouseEvent) => {
+    const res = gameStore.tapRoomFire(room.uid);
+    if (!res) return;
+    if (res.extinguished) {
+      sfx.playOpen();
+      spawnFloatingText(
+        res.repairCost > 0 ? `FIXED! (-$${res.repairCost})` : 'FIRE OUT! FREE REPAIR!',
+        '#38BDF8',
+        e.clientX,
+        e.clientY
+      );
+    } else {
+      sfx.playPaint();
+      spawnFloatingText(`SPLASH! (${res.remaining} left)`, '#38BDF8', e.clientX, e.clientY);
+    }
+  };
+
   const handleTapVip = (room: RoomInstance, e: React.MouseEvent) => {
     const res = gameStore.collectVipTip(room.uid);
     if (!res) return;
@@ -208,9 +405,11 @@ export default function App() {
       e.clientY
     );
     if (res.newlyDiscovered) {
-      window.setTimeout(() => {
-        spawnFloatingText(`★ ${vipName} Unlocked!`, '#F43F5E');
-      }, 320);
+      enqueueBanner({
+        kind: 'unlock',
+        title: 'NEW VIP UNLOCKED!',
+        subtitle: `${vipName} signed your Red Star Guestbook!`,
+      });
     }
   };
 
@@ -219,6 +418,16 @@ export default function App() {
     if (!res) return;
     sfx.playBurglarCaught();
     spawnFloatingText(`BUSTED! +$${res.cash} +1 Gold`, '#38BDF8', e.clientX, e.clientY);
+  };
+
+  const handleDrawChanceCard = (): ChanceCardOutcome => {
+    const outcome = gameStore.drawChanceCard();
+    if (outcome.isPositive) {
+      sfx.playVipFanfare();
+    } else {
+      sfx.playBurglarAlert();
+    }
+    return outcome;
   };
 
   const handleCollectBill = useCallback(
@@ -254,13 +463,7 @@ export default function App() {
           }
         }}
         onTouchEnd={(e) => {
-          if (
-            !swipeStartRef.current ||
-            !state.ribbonCut ||
-            buildTarget ||
-            inspectingRoom ||
-            guestbookOpen
-          ) {
+          if (!swipeStartRef.current || anyModalOpen) {
             return;
           }
           const touch = e.changedTouches[0];
@@ -274,8 +477,9 @@ export default function App() {
       >
         <TopHud
           state={state}
+          savedFlash={savedFlash}
           onOpenPowerCo={() => gameStore.setActiveView('power_co')}
-          onToggleMute={() => gameStore.toggleMute()}
+          onOpenSettings={() => setSettingsOpen(true)}
         />
 
         {state.ribbonCut && (
@@ -291,49 +495,26 @@ export default function App() {
                 state.activeView === 'power_co' ? 'sunset_inn' : 'power_co'
               )
             }
+            onOpenChanceCard={() => setChanceModalOpen(true)}
           />
         )}
 
-        {/* VIP Arrival Marquee Banner */}
-        {state.ribbonCut && state.activeVip && (
-          <VipMarqueeBanner
-            state={state}
-            activeVip={state.activeVip}
-            onJumpToVip={() => {
-              if (state.activeVip) {
-                gameStore.setActiveView(state.activeVip.hotelId);
-              }
-            }}
+        {/* Sequential Non-Overlapping Banner Queue */}
+        {state.ribbonCut && !anyModalOpen && (
+          <BannerQueueBar
+            banner={activeBanner}
+            onAction={handleBannerAction}
+            onDismiss={dismissActiveBanner}
           />
-        )}
-
-        {/* Burglar Alert Banner */}
-        {state.ribbonCut && state.activeBurglar && !state.activeVip && (
-          <button
-            type="button"
-            onClick={() => {
-              if (state.activeBurglar) {
-                gameStore.setActiveView(state.activeBurglar.hotelId);
-              }
-            }}
-            data-testid="burglar-alert-banner"
-            className="absolute top-[66px] left-[60px] right-2.5 z-30 flex items-center gap-2 bg-[#EF4444] text-white cartoon-border rounded-2xl px-3 py-2 text-left cursor-pointer animate-pulse"
-          >
-            <ShieldAlert className="w-6 h-6 shrink-0 text-[#FDE047]" />
-            <div className="min-w-0 flex-1">
-              <div className="font-display font-bold text-[11px] text-[#FEF08A] leading-none">
-                BURGLAR ALERT!
-              </div>
-              <div className="font-display font-bold text-xs truncate mt-0.5">
-                Tap Sticky-Fingers Sal for $150 + 1 Gold!
-              </div>
-            </div>
-          </button>
         )}
 
         {/* Main Property Viewport */}
         {state.activeView === 'power_co' ? (
-          <PowerCoView state={state} onTapDynamo={handleTapDynamo} />
+          <PowerCoView
+            state={state}
+            onTapDynamo={handleTapDynamo}
+            onActivatePowerSurge={handleActivatePowerSurge}
+          />
         ) : (
           <HotelTower
             state={state}
@@ -347,41 +528,65 @@ export default function App() {
               if (gameStore.unlockHotel(id)) {
                 sfx.playOpen();
                 spawnFloatingText('GRAND PALACE OPEN!', '#FDE047');
+                enqueueBanner({
+                  kind: 'unlock',
+                  title: 'NEW HOTEL UNLOCKED!',
+                  subtitle: `${HOTELS[id].name} is open for business!`,
+                  hotelId: id,
+                });
               }
             }}
+            onBuyExtraFloor={handleBuyExtraFloor}
             onCancelMove={() => setMovingRoomUid(null)}
             onTapVip={handleTapVip}
             onTapBurglar={handleTapBurglar}
+            onTapRoomFire={handleTapRoomFire}
           />
         )}
 
         {/* QA Debug Strip (only when ?debug=1 is in URL) */}
         {isDebugMode && (
           <div
-            className="relative z-40 flex items-center justify-between gap-1 px-2 py-1 bg-[#2D1E1A] text-white text-[10px] font-bold"
+            className="relative z-40 flex items-center justify-between gap-1 px-1.5 py-1 bg-[#2D1E1A] text-white text-[10px] font-bold"
             data-testid="debug-bar"
           >
             <button
               type="button"
               data-testid="debug-cash"
               onClick={() => gameStore.addCash(2500)}
-              className="px-2 py-1 rounded bg-[#22C55E] text-[#2D1E1A] font-black cursor-pointer"
+              className="px-1.5 py-1 rounded bg-[#22C55E] text-[#2D1E1A] font-black cursor-pointer"
             >
               +$2500
             </button>
             <button
               type="button"
+              data-testid="debug-gold"
+              onClick={() => gameStore.addGoldBars(10)}
+              className="px-1.5 py-1 rounded bg-[#F59E0B] text-[#2D1E1A] font-black cursor-pointer"
+            >
+              +10G
+            </button>
+            <button
+              type="button"
               data-testid="debug-vip"
               onClick={() => gameStore.trySpawnVip()}
-              className="px-2 py-1 rounded bg-[#FACC15] text-[#2D1E1A] font-black cursor-pointer"
+              className="px-1.5 py-1 rounded bg-[#FACC15] text-[#2D1E1A] font-black cursor-pointer"
             >
               VIP
             </button>
             <button
               type="button"
+              data-testid="debug-chance"
+              onClick={() => gameStore.triggerChanceCardReady()}
+              className="px-1.5 py-1 rounded bg-[#A855F7] text-white font-black cursor-pointer"
+            >
+              Chance
+            </button>
+            <button
+              type="button"
               data-testid="debug-burglar"
               onClick={() => gameStore.trySpawnBurglar()}
-              className="px-2 py-1 rounded bg-[#EF4444] text-white font-black cursor-pointer"
+              className="px-1.5 py-1 rounded bg-[#EF4444] text-white font-black cursor-pointer"
             >
               Burglar
             </button>
@@ -389,7 +594,7 @@ export default function App() {
               type="button"
               data-testid="debug-bills"
               onClick={() => setDebugBillTrigger((n) => n + 1)}
-              className="px-2 py-1 rounded bg-[#38BDF8] text-[#2D1E1A] font-black cursor-pointer"
+              className="px-1.5 py-1 rounded bg-[#38BDF8] text-[#2D1E1A] font-black cursor-pointer"
             >
               Bills
             </button>
@@ -397,7 +602,7 @@ export default function App() {
               type="button"
               data-testid="debug-reset"
               onClick={() => gameStore.resetSave()}
-              className="px-2 py-1 rounded bg-[#E5E7EB] text-[#2D1E1A] font-black cursor-pointer"
+              className="px-1.5 py-1 rounded bg-[#E5E7EB] text-[#2D1E1A] font-black cursor-pointer"
             >
               Reset
             </button>
@@ -485,6 +690,26 @@ export default function App() {
 
         {guestbookOpen && (
           <VipGuestbookModal state={state} onClose={() => setGuestbookOpen(false)} />
+        )}
+
+        {settingsOpen && (
+          <SettingsModal
+            state={state}
+            onToggleMute={() => gameStore.toggleMute()}
+            onClose={() => setSettingsOpen(false)}
+            onSaveConfirmed={() => sfx.playCash()}
+            onRestoreSuccess={() => {
+              sfx.playOpen();
+              spawnFloatingText('SAVE RESTORED!', '#22C55E');
+            }}
+          />
+        )}
+
+        {chanceModalOpen && (
+          <ChanceCardModal
+            onDrawCard={handleDrawChanceCard}
+            onClose={() => setChanceModalOpen(false)}
+          />
         )}
 
         {offlineReport && (

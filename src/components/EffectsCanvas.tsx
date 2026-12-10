@@ -44,7 +44,7 @@ export const EffectsCanvas: React.FC<EffectsCanvasProps> = ({
   const particlesRef = useRef<Particle[]>([]);
   const billsRef = useRef<DriftingBill[]>([]);
   const [billHitBoxes, setBillHitBoxes] = useState<Array<{ id: string; x: number; y: number }>>([]);
-  const nextBillSpawnRef = useRef<number>(Date.now() + 18000);
+  const nextBillSpawnRef = useRef<number>(Date.now() + 35000);
 
   const spawnBurst = (
     count: number,
@@ -132,6 +132,9 @@ export const EffectsCanvas: React.FC<EffectsCanvasProps> = ({
         case 'burglar_caught':
           spawnBurst(28, cx, cy, ['#FACC15', '#38BDF8', '#EF4444'], 'star', 240);
           break;
+        case 'water':
+          spawnBurst(18, cx, cy, ['#38BDF8', '#BAE6FD', '#FFFFFF'], 'circle', 170);
+          break;
       }
     });
   }, []);
@@ -161,11 +164,11 @@ export const EffectsCanvas: React.FC<EffectsCanvasProps> = ({
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           ctx.clearRect(0, 0, w, h);
 
-          // Spawn drifting bills every 18-30s
+          // Spawn drifting bills every 40-65s (cozy pacing)
           if (ribbonCut && Date.now() >= nextBillSpawnRef.current) {
-            const count = 1 + Math.floor(Math.random() * 3);
+            const count = 1 + Math.floor(Math.random() * 2);
             spawnDriftingBills(count);
-            nextBillSpawnRef.current = Date.now() + (18000 + Math.random() * 12000);
+            nextBillSpawnRef.current = Date.now() + (40000 + Math.random() * 25000);
           }
 
           // Update & draw drifting bills
