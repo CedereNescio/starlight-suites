@@ -4,7 +4,35 @@ import { GameState, HotelId, PropertyId, RoomId, RoomInstance, RoomState, VipId 
 export const CURRENT_SAVE_VERSION = 2;
 export const SAVE_KEY_V2 = 'starlight_suites_save_v2';
 export const SAVE_KEY_V1 = 'starlight_suites_save_v1';
+export const SAVE_KEY_BACKUP = 'starlight_suites_save_raw_backup';
 const SAVE_CODE_PREFIX = 'SS2:';
+
+function safeGetItem(key: string): string | null {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null;
+  } catch {
+    return null;
+  }
+}
+
+function safeSetItem(key: string, value: string): boolean {
+  try {
+    if (typeof localStorage === 'undefined') return false;
+    localStorage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function getRawSaveForRecovery(): string {
+  return (
+    safeGetItem(SAVE_KEY_V2) ||
+    safeGetItem(SAVE_KEY_V1) ||
+    safeGetItem(SAVE_KEY_BACKUP) ||
+    ''
+  );
+}
 
 const VALID_VIEWS = new Set<PropertyId>(['power_co', 'sunset_inn', 'grand_palace']);
 const VALID_ROOM_STATES = new Set<RoomState>([
@@ -195,27 +223,38 @@ export function migrateSaveData(raw: unknown): GameState | null {
 
 export function loadSavedState(): { state: GameState; migratedFromV1: boolean } {
   try {
-    const rawV2 = localStorage.getItem(SAVE_KEY_V2);
+    const rawV2 = safeGetItem(SAVE_KEY_V2);
     if (rawV2) {
-      const parsed = JSON.parse(rawV2);
-      const migrated = migrateSaveData(parsed);
-      if (migrated) {
-        return { state: migrated, migratedFromV1: false };
+      try {
+        const parsed = JSON.parse(rawV2);
+        const migrated = migrateSaveData(parsed);
+        if (migrated) {
+          return { state: migrated, migratedFromV1: false };
+        }
+      } catch {
+        // Preserve unparseable raw v2 in backup key before trying v1 fallback
+        safeSetItem(SAVE_KEY_BACKUP, rawV2);
       }
     }
 
-    const rawV1 = localStorage.getItem(SAVE_KEY_V1);
+    const rawV1 = safeGetItem(SAVE_KEY_V1);
     if (rawV1) {
-      const parsed = JSON.parse(rawV1);
-      const migrated = migrateSaveData(parsed);
-      if (migrated) {
-        // Immediately persist upgraded v2 copy without deleting v1 backup
-        persistState(migrated);
-        return { state: migrated, migratedFromV1: true };
+      // Preserve untouched raw v1 backup in secondary key
+      safeSetItem(SAVE_KEY_BACKUP, rawV1);
+      try {
+        const parsed = JSON.parse(rawV1);
+        const migrated = migrateSaveData(parsed);
+        if (migrated) {
+          // Immediately persist upgraded v2 copy without deleting v1 or backup
+          persistState(migrated);
+          return { state: migrated, migratedFromV1: true };
+        }
+      } catch {
+        // Keep raw backup intact and fall through cleanly
       }
     }
   } catch {
-    // Fall through to initial state on parse error
+    // Fall through to initial state on unexpected storage errors
   }
   return { state: createInitialState(), migratedFromV1: false };
 }
@@ -228,8 +267,7 @@ export function persistState(state: GameState): boolean {
       version: CURRENT_SAVE_VERSION,
       lastSavedAt: Date.now(),
     };
-    localStorage.setItem(SAVE_KEY_V2, JSON.stringify(payload));
-    return true;
+    return safeSetItem(SAVE_KEY_V2, JSON.stringify(payload));
   } catch {
     return false;
   }

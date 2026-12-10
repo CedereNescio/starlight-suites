@@ -142,35 +142,40 @@ class GameStore {
     state: GameState;
     offlineReport: OfflineEarningsReport | null;
   } {
-    const { state: merged } = loadSavedState();
-    let offlineReport: OfflineEarningsReport | null = null;
-    const now = Date.now();
-    const elapsedSec = Math.floor((now - (merged.lastSavedAt || now)) / 1000);
+    try {
+      const { state: merged } = loadSavedState();
+      let offlineReport: OfflineEarningsReport | null = null;
+      const now = Date.now();
+      const elapsedSec = Math.floor((now - (merged.lastSavedAt || now)) / 1000);
 
-    if (merged.ribbonCut && elapsedSec >= 30) {
-      const cappedSec = Math.min(elapsedSec, MAX_OFFLINE_SEC);
-      const openRooms = merged.rooms.filter(
-        (r) => r.state === 'open' && !(r.fireTapsRemaining && r.fireTapsRemaining > 0)
-      );
-      if (openRooms.length > 0 && (merged.power > 0 || merged.powerSurgeUntil > now)) {
-        let totalOfflineCash = 0;
-        for (const room of openRooms) {
-          const def = ROOMS[room.roomId];
-          const cycles = Math.floor(cappedSec / def.rentCycleSec);
-          const payout = getRoomRentPayout(merged, room);
-          totalOfflineCash += Math.round(cycles * payout * 0.5);
-        }
-        if (totalOfflineCash > 0) {
-          merged.cash += totalOfflineCash;
-          offlineReport = {
-            secondsAway: cappedSec,
-            cashEarned: totalOfflineCash,
-          };
+      if (merged.ribbonCut && elapsedSec >= 30) {
+        const cappedSec = Math.min(elapsedSec, MAX_OFFLINE_SEC);
+        const openRooms = (merged.rooms ?? []).filter(
+          (r) => r.state === 'open' && !(r.fireTapsRemaining && r.fireTapsRemaining > 0)
+        );
+        if (openRooms.length > 0 && (merged.power > 0 || (merged.powerSurgeUntil ?? 0) > now)) {
+          let totalOfflineCash = 0;
+          for (const room of openRooms) {
+            const def = ROOMS[room.roomId];
+            if (!def) continue;
+            const cycles = Math.floor(cappedSec / def.rentCycleSec);
+            const payout = getRoomRentPayout(merged, room);
+            totalOfflineCash += Math.round(cycles * payout * 0.5);
+          }
+          if (totalOfflineCash > 0) {
+            merged.cash += totalOfflineCash;
+            offlineReport = {
+              secondsAway: cappedSec,
+              cashEarned: totalOfflineCash,
+            };
+          }
         }
       }
+      merged.lastSavedAt = now;
+      return { state: merged, offlineReport };
+    } catch {
+      return { state: createInitialState(), offlineReport: null };
     }
-    merged.lastSavedAt = now;
-    return { state: merged, offlineReport };
   }
 
   private emit(): void {
@@ -219,14 +224,16 @@ class GameStore {
 
   public saveNow(notifyIndicator = false): number {
     const now = Date.now();
-    this.state = {
+    const snapshot: GameState = {
       ...this.state,
       lastSavedAt: now,
     };
-    const ok = persistState(this.state);
+    const ok = persistState(snapshot);
     this.lastAutoSave = now;
     if (ok && notifyIndicator) {
+      this.state = snapshot;
       this.emitSaved(now);
+      this.emit();
     }
     return now;
   }
@@ -441,8 +448,8 @@ class GameStore {
   }
 
   public buyExtraFloor(hotelId: HotelId): boolean {
-    if (!this.state.unlockedHotels[hotelId]) return false;
-    const currentExtra = this.state.extraFloors[hotelId] ?? 0;
+    if (!this.state.unlockedHotels?.[hotelId]) return false;
+    const currentExtra = this.state.extraFloors?.[hotelId] ?? 0;
     if (currentExtra >= MAX_EXTRA_FLOORS) return false;
     const cost = getExtraFloorCost(currentExtra);
     if (cost === null || this.state.goldBars < cost) return false;
@@ -452,7 +459,8 @@ class GameStore {
         ...prev,
         goldBars: prev.goldBars - cost,
         extraFloors: {
-          ...prev.extraFloors,
+          sunset_inn: prev.extraFloors?.sunset_inn ?? 0,
+          grand_palace: prev.extraFloors?.grand_palace ?? 0,
           [hotelId]: currentExtra + 1,
         },
       }),
