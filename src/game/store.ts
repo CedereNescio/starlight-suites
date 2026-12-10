@@ -22,6 +22,7 @@ import {
   persistState,
 } from './saveManager';
 import { pickWeightedVipAndRoom } from './vipLogic';
+import { guestTurnover } from './guestTurnover';
 import {
   ActiveStreetEvent,
   ChanceCardOutcome,
@@ -656,7 +657,7 @@ class GameStore {
       true
     );
     this.emitEffect({ type: 'coins', amount: payout });
-    this.emitEffect({ type: 'elevator_trip', hotelId: room.hotelId, floorIndex: room.floorIndex });
+    guestTurnover.triggerRoomTurnover(room.uid, room.hotelId);
     return payout;
   }
 
@@ -683,6 +684,9 @@ class GameStore {
       true
     );
     this.emitEffect({ type: 'coins', amount: total });
+    for (const room of readyRooms) {
+      guestTurnover.triggerRoomTurnover(room.uid, room.hotelId);
+    }
     return total;
   }
 

@@ -3,7 +3,9 @@ import { PartyPopper, Clock, Sparkles } from 'lucide-react';
 import { GameState, HotelId } from '../game/types';
 import { GUEST_SPRITE_FILES, STREET_EVENTS, assetUrl } from '../game/data';
 import { getActiveStreetEvent } from '../game/store';
+import { useGuestTurnover } from '../game/guestTurnover';
 import { formatCountdown } from './TopHud';
+import { AnimatedCharacter } from './AnimatedCharacter';
 
 interface StreetSidewalkProps {
   state: GameState;
@@ -19,58 +21,62 @@ export const StreetSidewalk: React.FC<StreetSidewalkProps> = ({
   const activeEvent = getActiveStreetEvent(state, hotelId);
   const eventDef = activeEvent ? STREET_EVENTS[activeEvent.id] : null;
   const extraTraffic = Boolean(eventDef?.extraTraffic);
+  const turnover = useGuestTurnover();
+  const exitingForHotel = turnover.exitingGuests.filter((g) => g.hotelId === hotelId);
 
-  // Diverse randomized pedestrians strolling along the sidewalk in both directions
+  // Randomized pedestrians strolling along the foreground sidewalk in both directions
   const pedestrians = [
-    { file: GUEST_SPRITE_FILES[0], dir: 'right', delay: '0s', duration: '15s' },
-    { file: GUEST_SPRITE_FILES[2], dir: 'left', delay: '-5s', duration: '17s' },
-    { file: GUEST_SPRITE_FILES[4], dir: 'right', delay: '-9s', duration: '16s' },
+    { file: GUEST_SPRITE_FILES[0], dir: 'right' as const, delay: '0s', duration: '15s', phase: 0 },
+    { file: GUEST_SPRITE_FILES[2], dir: 'left' as const, delay: '-5s', duration: '17s', phase: -0.2 },
+    { file: GUEST_SPRITE_FILES[4], dir: 'right' as const, delay: '-9s', duration: '16s', phase: -0.4 },
     ...(extraTraffic
       ? [
-          { file: GUEST_SPRITE_FILES[1], dir: 'left', delay: '-2s', duration: '13s' },
-          { file: GUEST_SPRITE_FILES[3], dir: 'right', delay: '-6s', duration: '14s' },
-          { file: GUEST_SPRITE_FILES[5], dir: 'left', delay: '-11s', duration: '15s' },
+          { file: GUEST_SPRITE_FILES[1], dir: 'left' as const, delay: '-2s', duration: '13s', phase: -0.15 },
+          { file: GUEST_SPRITE_FILES[3], dir: 'right' as const, delay: '-6s', duration: '14s', phase: -0.35 },
+          { file: GUEST_SPRITE_FILES[5], dir: 'left' as const, delay: '-11s', duration: '15s', phase: -0.5 },
         ]
-      : [{ file: GUEST_SPRITE_FILES[1], dir: 'left', delay: '-12s', duration: '18s' }]),
+      : [{ file: GUEST_SPRITE_FILES[1], dir: 'left' as const, delay: '-12s', duration: '18s', phase: -0.3 }]),
   ];
 
   return (
     <div
-      className="relative w-full max-w-[366px] mt-1 rounded-b-2xl overflow-hidden border-[3px] border-[#2D1E1A] bg-gradient-to-b from-[#E5D5C5] via-[#D6C2AE] to-[#6B5B53] shadow-md"
+      className="relative z-20 -mt-6 w-full max-w-[382px] pointer-events-none"
       data-testid="street-sidewalk"
     >
-      {/* Festive String Lights Overhead when a Street Event is Active */}
-      {eventDef && (
-        <div className="relative z-20 flex items-center justify-around px-3 py-1 bg-[#2D1E1A]/90 border-b-2 border-[#2D1E1A]">
-          {['#FDE047', '#FF5666', '#48D196', '#4BB8FF', '#FDE047', '#F472B6', '#FDE047'].map(
-            (color, idx) => (
-              <span
-                key={idx}
-                style={{ backgroundColor: color, boxShadow: `0 0 8px ${color}` }}
-                className="w-2.5 h-2.5 rounded-full border border-[#2D1E1A] animate-pulse"
-              />
-            )
-          )}
-        </div>
-      )}
-
-      {/* Sidewalk Promenade & Active Street Event Stage */}
-      <div className="relative h-[78px] w-full overflow-hidden">
-        {/* Paved Sidewalk Stripes */}
-        <div className="absolute inset-x-0 bottom-[18px] h-[2px] bg-[#2D1E1A]/25" />
-        {/* Curb & Road Strip */}
-        <div className="absolute inset-x-0 bottom-0 h-[18px] bg-[#4A423F] border-t-2 border-[#2D1E1A] flex items-center justify-around px-4">
-          <span className="w-7 h-1 rounded-full bg-[#FDE047]/80" />
-          <span className="w-7 h-1 rounded-full bg-[#FDE047]/80" />
-          <span className="w-7 h-1 rounded-full bg-[#FDE047]/80" />
-          <span className="w-7 h-1 rounded-full bg-[#FDE047]/80" />
+      {/* Orthographic Foreground Sidewalk & Street Plane (overlaps bottom lip of lobby entrance) */}
+      <div className="relative h-[84px] w-full overflow-hidden">
+        {/* Paved Foreground Sidewalk Slab */}
+        <div className="absolute inset-x-1 bottom-[18px] h-[30px] rounded-t-xl bg-gradient-to-b from-[#EDE0D0] to-[#D6C2AE] border-t-[3px] border-x-[3px] border-[#2D1E1A] shadow-[0_-4px_10px_rgba(45,30,26,0.28)]" />
+        {/* Sidewalk Curb Lip */}
+        <div className="absolute inset-x-1 bottom-[15px] h-[4px] bg-[#B8A28E] border-x-[3px] border-[#2D1E1A]" />
+        {/* Street Asphalt & Dashed Center Line */}
+        <div className="absolute inset-x-1 bottom-0 h-[16px] bg-[#4A423F] border-t-2 border-x-[3px] border-[#2D1E1A] flex items-center justify-around px-5">
+          <span className="w-7 h-1 rounded-full bg-[#FDE047]/85" />
+          <span className="w-7 h-1 rounded-full bg-[#FDE047]/85" />
+          <span className="w-7 h-1 rounded-full bg-[#FDE047]/85" />
+          <span className="w-7 h-1 rounded-full bg-[#FDE047]/85" />
         </div>
 
-        {/* Active Street Event Prop Rendered on Sidewalk */}
+        {/* Festive String Lights Overhead when a Street Event is Active */}
+        {eventDef && (
+          <div className="absolute inset-x-4 top-[14px] z-20 flex items-center justify-around">
+            {['#FDE047', '#FF5666', '#48D196', '#4BB8FF', '#FDE047', '#F472B6', '#FDE047'].map(
+              (color, idx) => (
+                <span
+                  key={idx}
+                  style={{ backgroundColor: color, boxShadow: `0 0 8px ${color}` }}
+                  className="w-2.5 h-2.5 rounded-full border border-[#2D1E1A] animate-pulse"
+                />
+              )
+            )}
+          </div>
+        )}
+
+        {/* Active Street Event Prop Rendered Out Front on the Foreground Sidewalk */}
         {eventDef && activeEvent && (
           <div
             data-testid={`sidewalk-event-${eventDef.id}`}
-            className="absolute left-3 bottom-[16px] z-20 flex items-end gap-1.5"
+            className="absolute left-3 bottom-[20px] z-20 flex items-end gap-1.5"
           >
             <img
               src={assetUrl(eventDef.assetFile)}
@@ -84,27 +90,53 @@ export const StreetSidewalk: React.FC<StreetSidewalkProps> = ({
           </div>
         )}
 
-        {/* Strolling Cartoon Pedestrians */}
-        <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
+        {/* Strolling Cartoon Pedestrians with Procedural Walk Cycle & Contact Shadows */}
+        <div className="pointer-events-none absolute inset-0 z-15 overflow-hidden">
           {pedestrians.map((ped, idx) => (
-            <img
+            <div
               key={`${ped.file}-${idx}`}
-              src={assetUrl(ped.file)}
-              alt="Hotel pedestrian"
               style={{
                 animationDelay: ped.delay,
                 animationDuration: ped.duration,
               }}
-              className={`absolute bottom-[14px] left-0 h-[44px] w-auto object-contain drop-shadow-[0_2px_0_rgba(45,30,26,0.45)] ${
+              className={`absolute bottom-[19px] left-0 ${
                 ped.dir === 'right' ? 'animate-stroll-right' : 'animate-stroll-left'
               }`}
-            />
+            >
+              <AnimatedCharacter
+                src={assetUrl(ped.file)}
+                alt="Hotel pedestrian"
+                mode="walk"
+                facing="right"
+                heightPx={42}
+                phaseDelaySec={ped.phase}
+              />
+            </div>
+          ))}
+
+          {/* Newly Checked-Out Guests Walking Out From Lobby Onto Sidewalk */}
+          {exitingForHotel.map((eg) => (
+            <div
+              key={eg.id}
+              style={{ animationDuration: '5.5s' }}
+              data-testid="exiting-sidewalk-guest"
+              className="absolute bottom-[19px] left-1/2 animate-stroll-right"
+            >
+              <AnimatedCharacter
+                src={assetUrl(GUEST_SPRITE_FILES[eg.spriteIndex % GUEST_SPRITE_FILES.length])}
+                alt="Exiting hotel guest"
+                mode="walk"
+                facing="right"
+                heightPx={42}
+                phaseDelaySec={-0.1}
+              />
+            </div>
           ))}
         </div>
       </div>
 
-      {/* Host / Extend Street Event Action Bar */}
-      <div className="relative z-20 px-2.5 py-2 bg-[#FFF8EB] border-t-2 border-[#2D1E1A] flex items-center justify-between gap-2">
+      {/* Host / Extend Street Event Action Bar (pointer-events-auto) */}
+      <div className="pointer-events-auto mx-1 px-2.5 py-2 bg-[#FFF8EB] border-[3px] border-t-2 border-[#2D1E1A] rounded-b-2xl shadow-md flex items-center justify-between gap-2">
         <div className="min-w-0 flex-1">
           <div className="font-display font-bold text-[11px] text-[#2D1E1A] truncate flex items-center gap-1">
             <Sparkles className="w-3.5 h-3.5 text-[#F59E0B] fill-[#FDE047] shrink-0" />

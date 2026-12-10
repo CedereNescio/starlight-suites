@@ -265,3 +265,98 @@
   animation: guest-wander-b 13s ease-in-out infinite;
 }
 
+/* Procedural Character Animations (<AnimatedCharacter />) */
+@keyframes char-waddle {
+  0%, 100% {
+    transform: translateY(0px) rotate(-4deg) scale(1.03, 0.96);
+  }
+  25% {
+    transform: translateY(-6px) rotate(0deg) scale(0.97, 1.04);
+  }
+  50% {
+    transform: translateY(0px) rotate(4deg) scale(1.03, 0.96);
+  }
+  75% {
+    transform: translateY(-6px) rotate(0deg) scale(0.97, 1.04);
+  }
+}
+
+@keyframes shadow-step {
+  0%, 50%, 100% {
+    transform: scale(1, 1);
+    opacity: 0.34;
+  }
+  25%, 75% {
+    transform: scale(0.76, 0.85);
+    opacity: 0.2;
+  }
+}
+
+@keyframes char-idle-breathe {
+  0%, 100% {
+    transform: scale(1, 1);
+  }
+  50% {
+    transform: scale(0.99, 1.035);
+  }
+}
+
+@keyframes char-checkin-hop {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.75);
+  }
+  45% {
+    opacity: 1;
+    transform: translateY(-10px) scale(0.96, 1.08);
+  }
+  75% {
+    opacity: 1;
+    transform: translateY(1px) scale(1.05, 0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0px) scale(1, 1);
+  }
+}
+
+@keyframes char-checkout-exit {
+  0% {
+    opacity: 1;
+    transform: translateX(0px) translateY(0px) scale(1);
+  }
+  40% {
+    opacity: 0.85;
+    transform: translateX(18px) translateY(-4px) scale(0.95);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(40px) translateY(2px) scale(0.82);
+  }
+}
+
+.animate-char-waddle {
+  transform-origin: bottom center;
+  animation: char-waddle 0.62s ease-in-out infinite;
+}
+
+.animate-shadow-step {
+  animation: shadow-step 0.62s ease-in-out infinite;
+}
+
+.animate-char-idle {
+  transform-origin: bottom center;
+  animation: char-idle-breathe 2.4s ease-in-out infinite;
+}
+
+.animate-char-checkin {
+  transform-origin: bottom center;
+  animation: char-checkin-hop 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-char-checkout {
+  transform-origin: bottom center;
+  animation: char-checkout-exit 0.95s ease-in forwards;
+}
+
+

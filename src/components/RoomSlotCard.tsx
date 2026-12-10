@@ -14,13 +14,15 @@ import { GameState, RoomInstance } from '../game/types';
 import { GUEST_SPRITE_FILES, ROOMS, VIPS, assetUrl } from '../game/data';
 import { ART_ASSETS_READY } from '../game/artConfig';
 import { getRoomRentPayout, isPowerSurgeActive } from '../game/store';
+import { useGuestTurnover } from '../game/guestTurnover';
+import { AnimatedCharacter } from './AnimatedCharacter';
 
-function pickRoomGuestFile(uid: string, offset = 0): string {
+function pickRoomGuestFile(uid: string, cycleCount: number, offset = 0): string {
   let hash = 0;
   for (let i = 0; i < uid.length; i++) {
     hash = (hash * 31 + uid.charCodeAt(i)) >>> 0;
   }
-  return GUEST_SPRITE_FILES[(hash + offset) % GUEST_SPRITE_FILES.length];
+  return GUEST_SPRITE_FILES[(hash + cycleCount * 2 + offset) % GUEST_SPRITE_FILES.length];
 }
 
 interface RoomSlotCardProps {
@@ -59,6 +61,7 @@ export const RoomSlotCard: React.FC<RoomSlotCardProps> = ({
   onTapRoomFire,
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
+  const turnover = useGuestTurnover();
 
   // Empty slot
   if (!room) {
@@ -98,6 +101,7 @@ export const RoomSlotCard: React.FC<RoomSlotCardProps> = ({
   const hasBurglar = state.activeBurglar?.roomUid === room.uid;
   const fireTaps = room.fireTapsRemaining ?? 0;
   const hasFire = fireTaps > 0;
+  const roomTurnover = turnover.rooms[room.uid] ?? { phase: 'in_room', cycleCount: 0 };
 
   const handleCardClick = (e: React.MouseEvent) => {
     if (moveModeActive) return;
@@ -130,8 +134,14 @@ export const RoomSlotCard: React.FC<RoomSlotCardProps> = ({
   const ringRadius = 14;
   const ringCirc = 2 * Math.PI * ringRadius;
   const ringOffset = ringCirc * (1 - room.progress);
-  const guestFileA = pickRoomGuestFile(room.uid, 0);
-  const guestFileB = pickRoomGuestFile(room.uid, 3);
+  const guestFileA = pickRoomGuestFile(room.uid, roomTurnover.cycleCount, 0);
+  const guestFileB = pickRoomGuestFile(room.uid, roomTurnover.cycleCount, 3);
+  const guestAnimMode =
+    roomTurnover.phase === 'checking_out'
+      ? 'checkout'
+      : roomTurnover.phase === 'checking_in'
+        ? 'checkin'
+        : 'walk';
 
   return (
     <div
@@ -151,6 +161,8 @@ export const RoomSlotCard: React.FC<RoomSlotCardProps> = ({
         }
       }}
       data-testid={`room-card-${room.roomId}-${room.floorIndex}-${room.slotIndex}`}
+      data-guest-cycle={roomTurnover.cycleCount}
+      data-guest-phase={roomTurnover.phase}
       style={{ backgroundColor: def.accentBg }}
       className={`relative h-[112px] rounded-xl cartoon-border overflow-hidden select-none cursor-pointer transition-transform active:scale-[0.98] ${
         def.kind === 'attraction' ? 'col-span-2' : ''
@@ -185,22 +197,39 @@ export const RoomSlotCard: React.FC<RoomSlotCardProps> = ({
         </div>
       )}
 
-      {/* Layer 2: 2.5D Walkable Guest Lane (strolling civilian guests inside open rooms) */}
+      {/* Layer 2: 2.5D Walkable Guest Lane (strolling civilian guests with rent-cycle turnover) */}
       {room.state === 'open' && !powerOut && !hasFire && !hasBurglar && (
         <div className="pointer-events-none absolute inset-0 z-[5] overflow-hidden">
-          <img
-            src={assetUrl(guestFileA)}
-            alt=""
-            aria-hidden="true"
-            className="absolute bottom-[8px] h-[54px] w-auto object-contain animate-guest-wander-a drop-shadow-[0_2px_0_rgba(45,30,26,0.45)]"
-          />
-          {def.kind === 'attraction' && (
-            <img
-              src={assetUrl(guestFileB)}
+          <div
+            key={`ga-${roomTurnover.cycleCount}`}
+            className={`absolute bottom-[8px] ${
+              roomTurnover.phase === 'in_room' ? 'animate-guest-wander-a' : 'left-[40%]'
+            }`}
+          >
+            <AnimatedCharacter
+              src={assetUrl(guestFileA)}
               alt=""
-              aria-hidden="true"
-              className="absolute bottom-[8px] h-[52px] w-auto object-contain animate-guest-wander-b drop-shadow-[0_2px_0_rgba(45,30,26,0.45)]"
+              mode={guestAnimMode}
+              heightPx={50}
+              phaseDelaySec={-0.15}
             />
+          </div>
+          {def.kind === 'attraction' && (
+            <div
+              key={`gb-${roomTurnover.cycleCount}`}
+              className={`absolute bottom-[8px] ${
+                roomTurnover.phase === 'in_room' ? 'animate-guest-wander-b' : 'left-[62%]'
+              }`}
+            >
+              <AnimatedCharacter
+                src={assetUrl(guestFileB)}
+                alt=""
+                mode={guestAnimMode}
+                facing="left"
+                heightPx={48}
+                phaseDelaySec={-0.35}
+              />
+            </div>
           )}
         </div>
       )}
@@ -357,18 +386,19 @@ export const RoomSlotCard: React.FC<RoomSlotCardProps> = ({
         </div>
       )}
 
-      {/* VIP Inside Room */}
+      {/* VIP Inside Room (persists until tapped, unaffected by normal guest turnover) */}
       {vipDef && (
         <div
           className="absolute inset-0 z-20 flex items-end justify-center pb-1 bg-[#FDE047]/20"
           data-testid={`vip-in-room-${vipDef.id}`}
         >
-          <div className="relative flex flex-col items-center animate-gentle-bob">
+          <div className="relative flex flex-col items-center">
             {ART_ASSETS_READY ? (
-              <img
+              <AnimatedCharacter
                 src={assetUrl(vipDef.assetFile)}
                 alt={vipDef.name}
-                className="h-[84px] w-auto object-contain drop-shadow-[0_3px_0_rgba(45,30,26,0.65)]"
+                mode="idle"
+                heightPx={78}
               />
             ) : (
               <div

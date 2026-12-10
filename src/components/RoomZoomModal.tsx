@@ -3,6 +3,8 @@ import { ArrowLeft, Star, ArrowUpCircle, Sparkles, DollarSign } from 'lucide-rea
 import { GameState, RoomInstance } from '../game/types';
 import { GUEST_SPRITE_FILES, ROOMS, VIPS, assetUrl, getUpgradeCost } from '../game/data';
 import { getRoomRentPayout } from '../game/store';
+import { useGuestTurnover } from '../game/guestTurnover';
+import { AnimatedCharacter } from './AnimatedCharacter';
 
 interface RoomZoomModalProps {
   state: GameState;
@@ -12,13 +14,13 @@ interface RoomZoomModalProps {
   onClose: () => void;
 }
 
-function getDeterministicGuestSprites(uid: string): [string, string] {
+function getDeterministicGuestSprites(uid: string, cycleCount: number): [string, string] {
   let hash = 0;
   for (let i = 0; i < uid.length; i++) {
     hash = (hash * 31 + uid.charCodeAt(i)) >>> 0;
   }
-  const idx1 = hash % GUEST_SPRITE_FILES.length;
-  const idx2 = (idx1 + 2) % GUEST_SPRITE_FILES.length;
+  const idx1 = (hash + cycleCount * 2) % GUEST_SPRITE_FILES.length;
+  const idx2 = (idx1 + 3) % GUEST_SPRITE_FILES.length;
   return [GUEST_SPRITE_FILES[idx1], GUEST_SPRITE_FILES[idx2]];
 }
 
@@ -38,7 +40,15 @@ export const RoomZoomModal: React.FC<RoomZoomModalProps> = ({
     state.goldBars >= upgradeCost.goldBars;
   const hasVip = state.activeVip?.roomUid === room.uid;
   const vipDef = hasVip && state.activeVip ? VIPS[state.activeVip.vipId] : null;
-  const [guestA, guestB] = getDeterministicGuestSprites(room.uid);
+  const turnover = useGuestTurnover();
+  const roomTurnover = turnover.rooms[room.uid] ?? { phase: 'in_room', cycleCount: 0 };
+  const [guestA, guestB] = getDeterministicGuestSprites(room.uid, roomTurnover.cycleCount);
+  const guestAnimMode =
+    roomTurnover.phase === 'checking_out'
+      ? 'checkout'
+      : roomTurnover.phase === 'checking_in'
+        ? 'checkin'
+        : 'walk';
 
   return (
     <div
@@ -83,26 +93,48 @@ export const RoomZoomModal: React.FC<RoomZoomModalProps> = ({
             className="absolute inset-0 w-full h-full object-cover"
           />
 
-          {/* Layer 2: Walkable Depth Lane (Live Strolling Guests & VIPs) */}
+          {/* Layer 2: Walkable Depth Lane (Animated Guests & VIPs behind foreground props) */}
           <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
-            <img
-              src={assetUrl(guestA)}
-              alt="Hotel guest"
-              className="absolute bottom-[22px] h-[94px] w-auto object-contain animate-guest-wander-a drop-shadow-[0_3px_0_rgba(45,30,26,0.55)]"
-            />
-            {def.kind === 'attraction' && (
-              <img
-                src={assetUrl(guestB)}
+            <div
+              key={`zga-${roomTurnover.cycleCount}`}
+              className={`absolute bottom-[20px] ${
+                roomTurnover.phase === 'in_room' ? 'animate-guest-wander-a' : 'left-[38%]'
+              }`}
+            >
+              <AnimatedCharacter
+                src={assetUrl(guestA)}
                 alt="Hotel guest"
-                className="absolute bottom-[20px] h-[90px] w-auto object-contain animate-guest-wander-b drop-shadow-[0_3px_0_rgba(45,30,26,0.55)]"
+                mode={guestAnimMode}
+                heightPx={90}
+                phaseDelaySec={-0.1}
               />
+            </div>
+            {def.kind === 'attraction' && (
+              <div
+                key={`zgb-${roomTurnover.cycleCount}`}
+                className={`absolute bottom-[18px] ${
+                  roomTurnover.phase === 'in_room' ? 'animate-guest-wander-b' : 'left-[62%]'
+                }`}
+              >
+                <AnimatedCharacter
+                  src={assetUrl(guestB)}
+                  alt="Hotel guest"
+                  mode={guestAnimMode}
+                  facing="left"
+                  heightPx={86}
+                  phaseDelaySec={-0.35}
+                />
+              </div>
             )}
             {vipDef && (
-              <img
-                src={assetUrl(vipDef.assetFile)}
-                alt={vipDef.name}
-                className="absolute bottom-[18px] left-1/2 -translate-x-1/2 h-[112px] w-auto object-contain animate-gentle-bob drop-shadow-[0_4px_0_rgba(45,30,26,0.65)]"
-              />
+              <div className="absolute bottom-[18px] left-1/2 -translate-x-1/2">
+                <AnimatedCharacter
+                  src={assetUrl(vipDef.assetFile)}
+                  alt={vipDef.name}
+                  mode="idle"
+                  heightPx={108}
+                />
+              </div>
             )}
           </div>
 
