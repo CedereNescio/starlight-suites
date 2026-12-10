@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
-import { HOTELS, PROPERTY_ORDER, ROOMS, STAR_RENT_MULTIPLIER, getUpgradeCost } from './data';
+import { HOTELS, PROPERTY_ORDER, ROOMS, STAR_RENT_MULTIPLIER, VIPS, getUpgradeCost } from './data';
+import { pickWeightedVipAndRoom } from './vipLogic';
 import {
   GameState,
   HotelId,
@@ -19,7 +20,7 @@ export type GameEffectEvent =
   | { type: 'paint'; x?: number; y?: number; color?: string }
   | { type: 'hammer'; x?: number; y?: number }
   | { type: 'power'; x?: number; y?: number }
-  | { type: 'vip'; vipId: VipId }
+  | { type: 'vip'; vipId: VipId; x?: number; y?: number }
   | { type: 'burglar_caught'; x?: number; y?: number };
 
 type Listener = () => void;
@@ -113,6 +114,8 @@ class GameStore {
   private effectListeners = new Set<EffectListener>();
   private powerDrainAccumulator = 0;
   private lastAutoSave = Date.now();
+  private nextVipCheckAt = Date.now() + 20000;
+  private nextBurglarCheckAt = Date.now() + 65000;
 
   constructor() {
     const loaded = this.loadFromStorage();
@@ -310,6 +313,18 @@ class GameStore {
         activeBurglar: nextActiveBurglar,
       };
       this.emit();
+    }
+
+    // Periodic VIP check-in (every 20-35s)
+    if (!this.state.activeVip && now >= this.nextVipCheckAt) {
+      this.nextVipCheckAt = now + 20000 + Math.random() * 15000;
+      this.trySpawnVip();
+    }
+
+    // Periodic Burglar spawn (every 60-90s)
+    if (!this.state.activeBurglar && now >= this.nextBurglarCheckAt) {
+      this.nextBurglarCheckAt = now + 60000 + Math.random() * 30000;
+      this.trySpawnBurglar();
     }
 
     if (now - this.lastAutoSave >= 5000) {
@@ -567,6 +582,112 @@ class GameStore {
 
   public toggleMute(): void {
     this.updateState((prev) => ({ ...prev, muted: !prev.muted }), true);
+  }
+
+  public trySpawnVip(): boolean {
+    if (this.state.activeVip) return false;
+    const pick = pickWeightedVipAndRoom(this.state);
+    if (!pick) return false;
+    const now = Date.now();
+    this.updateState(
+      (prev) => ({
+        ...prev,
+        activeVip: {
+          vipId: pick.vip.id,
+          roomUid: pick.room.uid,
+          hotelId: pick.room.hotelId,
+          arrivedAt: now,
+          expiresAt: now + 45000,
+        },
+      }),
+      false
+    );
+    this.emitEffect({ type: 'vip', vipId: pick.vip.id });
+    return true;
+  }
+
+  public collectVipTip(
+    roomUid: string
+  ): { vipId: VipId; cashTip: number; goldBars: number; newlyDiscovered: boolean } | null {
+    const visit = this.state.activeVip;
+    if (!visit || visit.roomUid !== roomUid) return null;
+    const room = this.state.rooms.find((r) => r.uid === roomUid);
+    if (!room) return null;
+
+    const vip = VIPS[visit.vipId];
+    const cashTip = getRoomRentPayout(this.state, room) * 5;
+    const goldBars = vip.goldBarReward;
+    const newlyDiscovered = !this.state.discoveredVips.includes(vip.id);
+
+    this.updateState(
+      (prev) => ({
+        ...prev,
+        cash: prev.cash + cashTip,
+        goldBars: prev.goldBars + goldBars,
+        activeVip: null,
+        totalVipsServed: prev.totalVipsServed + 1,
+        discoveredVips: newlyDiscovered ? [...prev.discoveredVips, vip.id] : prev.discoveredVips,
+        unseenVipIds: newlyDiscovered
+          ? Array.from(new Set([...prev.unseenVipIds, vip.id]))
+          : prev.unseenVipIds,
+      }),
+      true
+    );
+    this.emitEffect({ type: 'confetti' });
+    return { vipId: vip.id, cashTip, goldBars, newlyDiscovered };
+  }
+
+  public trySpawnBurglar(): boolean {
+    if (this.state.activeBurglar) return false;
+    const candidates = getOpenRooms(this.state).filter(
+      (r) => this.state.activeVip?.roomUid !== r.uid
+    );
+    if (candidates.length === 0) return false;
+    const target = candidates[Math.floor(Math.random() * candidates.length)];
+    const now = Date.now();
+    this.updateState(
+      (prev) => ({
+        ...prev,
+        activeBurglar: {
+          roomUid: target.uid,
+          hotelId: target.hotelId,
+          spawnedAt: now,
+          expiresAt: now + 15000,
+        },
+      }),
+      false
+    );
+    return true;
+  }
+
+  public catchBurglar(roomUid: string): { cash: number; goldBars: number } | null {
+    const b = this.state.activeBurglar;
+    if (!b || b.roomUid !== roomUid) return null;
+    const cash = 150;
+    const goldBars = 1;
+    this.updateState(
+      (prev) => ({
+        ...prev,
+        cash: prev.cash + cash,
+        goldBars: prev.goldBars + goldBars,
+        activeBurglar: null,
+      }),
+      true
+    );
+    this.emitEffect({ type: 'burglar_caught' });
+    return { cash, goldBars };
+  }
+
+  public collectFallingBill(): number {
+    const uniqueCount = getUniqueOpenRoomTypes(this.state).size;
+    const amount = Math.min(100, 25 + uniqueCount * 8);
+    this.updateState((prev) => ({ ...prev, cash: prev.cash + amount }), false);
+    return amount;
+  }
+
+  public markGuestbookSeen(): void {
+    if (this.state.unseenVipIds.length === 0) return;
+    this.updateState((prev) => ({ ...prev, unseenVipIds: [] }), true);
   }
 
   public addCash(amount: number): void {

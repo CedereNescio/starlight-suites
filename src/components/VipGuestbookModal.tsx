@@ -1,0 +1,224 @@
+import React, { useState } from 'react';
+import { X, Star, Sparkles, CheckCircle2, Lock } from 'lucide-react';
+import { GameState, VipDefinition } from '../game/types';
+import { VIP_LIST, assetUrl } from '../game/data';
+import { ART_ASSETS_READY } from '../game/artConfig';
+import { getUniqueOpenRoomTypes } from '../game/store';
+import { getVarietySpawnChanceBonus, isVipEligible } from '../game/vipLogic';
+
+interface VipGuestbookModalProps {
+  state: GameState;
+  onClose: () => void;
+}
+
+export const VipGuestbookModal: React.FC<VipGuestbookModalProps> = ({ state, onClose }) => {
+  const [selectedVip, setSelectedVip] = useState<VipDefinition | null>(null);
+  const discoveredSet = new Set(state.discoveredVips);
+  const uniqueCount = getUniqueOpenRoomTypes(state).size;
+  const varietyBonus = getVarietySpawnChanceBonus(state);
+  const rentBonus = state.discoveredVips.length * 5;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#1B1210]/70 backdrop-blur-[2px]"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-[460px] max-h-[86vh] flex flex-col bg-[#FFF8EB] cartoon-panel rounded-t-3xl border-b-0 overflow-hidden animate-pop-in"
+        onClick={(e) => e.stopPropagation()}
+        data-testid="modal-vip-guestbook"
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between px-4 pt-4 pb-3 bg-gradient-to-r from-[#EF4444] to-[#DC2626] border-b-[3px] border-[#2D1E1A]">
+          <div className="flex items-center gap-2">
+            <div className="w-10 h-10 rounded-xl bg-[#FDE047] cartoon-border-sm flex items-center justify-center">
+              <Star className="w-6 h-6 fill-[#EF4444] text-[#2D1E1A] stroke-[2.5]" />
+            </div>
+            <div>
+              <h2 className="font-display font-bold text-xl text-white text-stroke-sm leading-tight">
+                VIP Guestbook
+              </h2>
+              <p className="text-[11px] font-extrabold text-[#FEF08A]">
+                {state.discoveredVips.length}/10 Celebrities • +{rentBonus}% Global Rent
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close VIP Guestbook"
+            className="flex items-center justify-center w-11 h-11 rounded-xl bg-[#FFF8EB] cartoon-border-sm cursor-pointer"
+          >
+            <X className="w-5 h-5 text-[#2D1E1A] stroke-[3]" />
+          </button>
+        </div>
+
+        {/* Hotel Variety Meter */}
+        <div className="px-4 py-2.5 bg-[#FEF3C7] border-b-2 border-[#2D1E1A]/20">
+          <div className="flex items-center justify-between text-xs font-black text-[#2D1E1A] mb-1">
+            <span className="flex items-center gap-1">
+              <Sparkles className="w-3.5 h-3.5 fill-[#F59E0B]" />
+              Hotel Variety Meter ({uniqueCount}/10 unique rooms)
+            </span>
+            <span className="text-[#15803D]">+{varietyBonus}% VIP Luck</span>
+          </div>
+          <div className="w-full h-3 bg-[#2D1E1A] rounded-full p-0.5">
+            <div
+              className="h-full bg-gradient-to-r from-[#F59E0B] via-[#FACC15] to-[#22C55E] rounded-full transition-all"
+              style={{ width: `${(uniqueCount / 10) * 100}%` }}
+            />
+          </div>
+        </div>
+
+        {/* Selected VIP Detail Drawer or 2-Column Grid */}
+        {selectedVip ? (
+          <div className="flex-1 overflow-y-auto p-4">
+            <button
+              type="button"
+              onClick={() => setSelectedVip(null)}
+              className="mb-3 px-3 py-1.5 rounded-xl bg-[#FDE68A] cartoon-border-sm font-display font-bold text-xs cursor-pointer"
+            >
+              ← Back to All VIPs
+            </button>
+
+            <div className="bg-white cartoon-border rounded-2xl p-4 text-center">
+              <div
+                className="mx-auto w-28 h-28 rounded-2xl cartoon-border-sm flex items-center justify-center overflow-hidden"
+                style={{ backgroundColor: `${selectedVip.accentColor}40` }}
+              >
+                {ART_ASSETS_READY ? (
+                  <img
+                    src={assetUrl(selectedVip.assetFile)}
+                    alt={selectedVip.name}
+                    className={`h-24 w-auto object-contain ${
+                      discoveredSet.has(selectedVip.id) ? '' : 'brightness-0 opacity-80'
+                    }`}
+                  />
+                ) : (
+                  <span
+                    className={`text-5xl ${
+                      discoveredSet.has(selectedVip.id) ? '' : 'brightness-0 opacity-60'
+                    }`}
+                  >
+                    {selectedVip.emoji}
+                  </span>
+                )}
+              </div>
+
+              {discoveredSet.has(selectedVip.id) ? (
+                <>
+                  <h3 className="font-display font-bold text-2xl text-[#2D1E1A] mt-3">
+                    {selectedVip.name}
+                  </h3>
+                  <div className="text-xs font-extrabold text-[#B45309]">
+                    {selectedVip.parodyOf}
+                  </div>
+                  <div className="flex justify-center gap-0.5 my-2">
+                    {[1, 2, 3, 4, 5].map((s) => (
+                      <Star key={s} className="w-4 h-4 fill-[#FACC15] text-[#2D1E1A]" />
+                    ))}
+                  </div>
+                  <p className="text-xs font-bold text-[#5C4033]">{selectedVip.bio}</p>
+                  <blockquote className="mt-3 bg-[#FEF3C7] cartoon-border-sm rounded-xl p-3 text-xs font-extrabold italic text-[#2D1E1A]">
+                    "{selectedVip.reviewQuote}"
+                  </blockquote>
+                </>
+              ) : (
+                <>
+                  <h3 className="font-display font-bold text-2xl text-[#2D1E1A] mt-3">
+                    Mystery VIP
+                  </h3>
+                  <p className="text-xs font-bold text-[#6B4F44] mt-1">
+                    Build their wishlist rooms to attract this celebrity to your tower!
+                  </p>
+                  <div className="mt-3 bg-[#FEF3C7] cartoon-border-sm rounded-xl p-3 text-left">
+                    <div className="text-[10px] font-black uppercase text-[#92400E] mb-1">
+                      Wishlist Hint
+                    </div>
+                    <div className="text-xs font-extrabold text-[#2D1E1A]">
+                      {selectedVip.wishlistText}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="flex-1 overflow-y-auto p-3 grid grid-cols-2 gap-2.5">
+            {VIP_LIST.map((vip) => {
+              const unlocked = discoveredSet.has(vip.id);
+              const eligible = isVipEligible(state, vip.id);
+
+              return (
+                <button
+                  key={vip.id}
+                  type="button"
+                  onClick={() => setSelectedVip(vip)}
+                  data-testid={`guestbook-card-${vip.id}`}
+                  data-unlocked={unlocked ? 'true' : 'false'}
+                  className={`relative flex flex-col items-center text-center rounded-2xl p-2.5 cartoon-border-sm cursor-pointer transition-transform active:scale-[0.98] ${
+                    unlocked
+                      ? 'bg-white'
+                      : eligible
+                        ? 'bg-[#FEF9C3]'
+                        : 'bg-[#F3F4F6]'
+                  }`}
+                >
+                  {/* Status Badge */}
+                  <div className="absolute top-1.5 right-1.5">
+                    {unlocked ? (
+                      <CheckCircle2 className="w-4 h-4 fill-[#22C55E] text-[#2D1E1A]" />
+                    ) : eligible ? (
+                      <span className="bg-[#FACC15] border border-[#2D1E1A] rounded-full px-1.5 py-0.5 text-[8px] font-black text-[#2D1E1A]">
+                        READY!
+                      </span>
+                    ) : (
+                      <Lock className="w-3.5 h-3.5 text-[#6B7280]" />
+                    )}
+                  </div>
+
+                  {/* Portrait / Silhouette */}
+                  <div
+                    className="w-20 h-20 rounded-xl border-2 border-[#2D1E1A] flex items-center justify-center overflow-hidden mb-1.5"
+                    style={{
+                      backgroundColor: unlocked ? `${vip.accentColor}45` : '#E5E7EB',
+                    }}
+                  >
+                    {ART_ASSETS_READY ? (
+                      <img
+                        src={assetUrl(vip.assetFile)}
+                        alt={unlocked ? vip.name : 'Locked VIP'}
+                        className={`h-[72px] w-auto object-contain ${
+                          unlocked ? '' : 'brightness-0 opacity-75'
+                        }`}
+                      />
+                    ) : (
+                      <span className={`text-4xl ${unlocked ? '' : 'brightness-0 opacity-60'}`}>
+                        {vip.emoji}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="font-display font-bold text-xs text-[#2D1E1A] leading-tight">
+                    {unlocked ? vip.name : '???'}
+                  </div>
+
+                  {unlocked ? (
+                    <p className="text-[10px] font-bold text-[#6B4F44] line-clamp-2 mt-1 italic">
+                      "{vip.reviewQuote}"
+                    </p>
+                  ) : (
+                    <p className="text-[10px] font-bold text-[#5C4033] leading-snug mt-1">
+                      {vip.wishlistText}
+                    </p>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
