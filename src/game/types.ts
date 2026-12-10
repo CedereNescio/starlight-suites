@@ -50,7 +50,11 @@ export type VipId =
   | 'melanie'
   | 'gordon'
   | 'dolly'
-  | 'pops';
+  | 'pops'
+  | 'willyham'
+  | 'mj'
+  | 'spooderman'
+  | 'redmo';
 
 export interface RoomDefinition {
   id: RoomId;
