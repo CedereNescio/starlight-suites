@@ -268,27 +268,27 @@
 /* Procedural Character Animations (<AnimatedCharacter />) */
 @keyframes char-waddle {
   0%, 100% {
-    transform: translateY(0px) rotate(-4deg) scale(1.03, 0.96);
+    transform: translateY(0px) rotate(-1.8deg) scale(1.01, 0.99);
   }
   25% {
-    transform: translateY(-6px) rotate(0deg) scale(0.97, 1.04);
+    transform: translateY(-2.5px) rotate(0deg) scale(0.99, 1.015);
   }
   50% {
-    transform: translateY(0px) rotate(4deg) scale(1.03, 0.96);
+    transform: translateY(0px) rotate(1.8deg) scale(1.01, 0.99);
   }
   75% {
-    transform: translateY(-6px) rotate(0deg) scale(0.97, 1.04);
+    transform: translateY(-2.5px) rotate(0deg) scale(0.99, 1.015);
   }
 }
 
 @keyframes shadow-step {
   0%, 50%, 100% {
     transform: scale(1, 1);
-    opacity: 0.34;
+    opacity: 0.3;
   }
   25%, 75% {
-    transform: scale(0.76, 0.85);
-    opacity: 0.2;
+    transform: scale(0.88, 0.92);
+    opacity: 0.22;
   }
 }
 
@@ -297,22 +297,18 @@
     transform: scale(1, 1);
   }
   50% {
-    transform: scale(0.99, 1.035);
+    transform: scale(0.995, 1.025);
   }
 }
 
 @keyframes char-checkin-hop {
   0% {
     opacity: 0;
-    transform: translateY(8px) scale(0.75);
+    transform: translateY(6px) scale(0.85);
   }
-  45% {
+  50% {
     opacity: 1;
-    transform: translateY(-10px) scale(0.96, 1.08);
-  }
-  75% {
-    opacity: 1;
-    transform: translateY(1px) scale(1.05, 0.94);
+    transform: translateY(-5px) scale(0.98, 1.04);
   }
   100% {
     opacity: 1;
@@ -325,28 +321,28 @@
     opacity: 1;
     transform: translateX(0px) translateY(0px) scale(1);
   }
-  40% {
+  45% {
     opacity: 0.85;
-    transform: translateX(18px) translateY(-4px) scale(0.95);
+    transform: translateX(16px) translateY(-2px) scale(0.96);
   }
   100% {
     opacity: 0;
-    transform: translateX(40px) translateY(2px) scale(0.82);
+    transform: translateX(36px) translateY(1px) scale(0.86);
   }
 }
 
 .animate-char-waddle {
   transform-origin: bottom center;
-  animation: char-waddle 0.62s ease-in-out infinite;
+  animation: char-waddle 1.05s ease-in-out infinite;
 }
 
 .animate-shadow-step {
-  animation: shadow-step 0.62s ease-in-out infinite;
+  animation: shadow-step 1.05s ease-in-out infinite;
 }
 
 .animate-char-idle {
   transform-origin: bottom center;
-  animation: char-idle-breathe 2.4s ease-in-out infinite;
+  animation: char-idle-breathe 2.6s ease-in-out infinite;
 }
 
 .animate-char-checkin {
