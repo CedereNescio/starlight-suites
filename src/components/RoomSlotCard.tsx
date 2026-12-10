@@ -1,0 +1,331 @@
+import React, { useState } from 'react';
+import { Hammer, Paintbrush, Sparkles, Star, Plus, Move, DollarSign, ShieldAlert } from 'lucide-react';
+import { GameState, RoomInstance } from '../game/types';
+import { ROOMS, VIPS, assetUrl } from '../game/data';
+import { ART_ASSETS_READY } from '../game/artConfig';
+import { getRoomRentPayout } from '../game/store';
+
+interface RoomSlotCardProps {
+  state: GameState;
+  room: RoomInstance | null;
+  floorIndex: number;
+  slotIndex: 0 | 1;
+  isFullWidth?: boolean;
+  moveModeActive: boolean;
+  canPlaceHere: boolean;
+  onTapEmpty: (floorIndex: number, slotIndex: 0 | 1) => void;
+  onAdvanceRoom: (room: RoomInstance, e: React.MouseEvent) => void;
+  onCollectRent: (room: RoomInstance, e: React.MouseEvent) => void;
+  onInspectRoom: (room: RoomInstance) => void;
+  onTapVip?: (room: RoomInstance, e: React.MouseEvent) => void;
+  onTapBurglar?: (room: RoomInstance, e: React.MouseEvent) => void;
+}
+
+export const RoomSlotCard: React.FC<RoomSlotCardProps> = ({
+  state,
+  room,
+  floorIndex,
+  slotIndex,
+  isFullWidth = false,
+  moveModeActive,
+  canPlaceHere,
+  onTapEmpty,
+  onAdvanceRoom,
+  onCollectRent,
+  onInspectRoom,
+  onTapVip,
+  onTapBurglar,
+}) => {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  // Empty slot
+  if (!room) {
+    return (
+      <button
+        type="button"
+        onClick={() => onTapEmpty(floorIndex, slotIndex)}
+        disabled={moveModeActive && !canPlaceHere}
+        data-testid={`empty-slot-${floorIndex}-${slotIndex}`}
+        className={`relative flex flex-col items-center justify-center h-[112px] rounded-xl border-[3px] border-dashed transition-all cursor-pointer ${
+          isFullWidth ? 'col-span-2' : ''
+        } ${
+          moveModeActive && canPlaceHere
+            ? 'bg-[#BBF7D0]/90 border-[#15803D] animate-pulse'
+            : 'bg-[#FFF8EB]/75 border-[#2D1E1A]/45 hover:bg-[#FFF8EB]/95 hover:border-[#2D1E1A]'
+        }`}
+      >
+        <div className="flex items-center justify-center w-10 h-10 rounded-full bg-[#FDE68A] border-2 border-[#2D1E1A] shadow-[0_2px_0_#2D1E1A]">
+          {moveModeActive ? (
+            <Move className="w-5 h-5 text-[#2D1E1A] stroke-[2.5]" />
+          ) : (
+            <Plus className="w-5 h-5 text-[#2D1E1A] stroke-[3]" />
+          )}
+        </div>
+        <span className="font-display font-bold text-xs text-[#2D1E1A] mt-1">
+          {moveModeActive ? 'Place Here' : 'Empty Slot'}
+        </span>
+      </button>
+    );
+  }
+
+  const def = ROOMS[room.roomId];
+  const powerOut = state.power <= 0;
+  const payout = getRoomRentPayout(state, room);
+  const hasVip = state.activeVip?.roomUid === room.uid;
+  const vipDef = hasVip && state.activeVip ? VIPS[state.activeVip.vipId] : null;
+  const hasBurglar = state.activeBurglar?.roomUid === room.uid;
+
+  const handleCardClick = (e: React.MouseEvent) => {
+    if (moveModeActive) return;
+    if (hasBurglar && onTapBurglar) {
+      onTapBurglar(room, e);
+      return;
+    }
+    if (hasVip && onTapVip) {
+      onTapVip(room, e);
+      return;
+    }
+    if (room.state === 'framing' || room.state === 'unpainted' || room.state === 'ready_to_open') {
+      onAdvanceRoom(room, e);
+      return;
+    }
+    if (room.state === 'open') {
+      if (room.rentReady) {
+        onCollectRent(room, e);
+      } else {
+        onInspectRoom(room);
+      }
+    }
+  };
+
+  const progressPct = Math.round(room.progress * 100);
+  const ringRadius = 14;
+  const ringCirc = 2 * Math.PI * ringRadius;
+  const ringOffset = ringCirc * (1 - room.progress);
+
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={handleCardClick}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          handleCardClick(e as unknown as React.MouseEvent);
+        }
+      }}
+      data-testid={`room-card-${room.roomId}-${room.floorIndex}-${room.slotIndex}`}
+      style={{ backgroundColor: def.accentBg }}
+      className={`relative h-[112px] rounded-xl cartoon-border overflow-hidden select-none cursor-pointer transition-transform active:scale-[0.98] ${
+        def.kind === 'attraction' ? 'col-span-2' : ''
+      }`}
+    >
+      {/* Room Art Image (Milestone 3) or Styled Placeholder */}
+      {ART_ASSETS_READY && !imgFailed ? (
+        <img
+          src={assetUrl(def.assetFile)}
+          alt={def.name}
+          onError={() => setImgFailed(true)}
+          className={`absolute inset-0 w-full h-full object-cover transition-all ${
+            room.state === 'framing' || room.state === 'building'
+              ? 'opacity-25 grayscale'
+              : room.state === 'unpainted' || room.state === 'painting'
+                ? 'opacity-55 saturate-50'
+                : powerOut
+                  ? 'brightness-50'
+                  : ''
+          }`}
+        />
+      ) : (
+        <div
+          className={`absolute inset-0 flex flex-col items-center justify-center p-2 transition-all ${
+            powerOut && room.state === 'open' ? 'brightness-50' : ''
+          }`}
+          style={{
+            background: `linear-gradient(180deg, ${def.accentBg} 0%, #FFF8EB 100%)`,
+          }}
+        >
+          <span className="text-3xl drop-shadow-sm select-none">{def.emoji}</span>
+        </div>
+      )}
+
+      {/* Power Out Dimmer */}
+      {powerOut && room.state === 'open' && (
+        <div className="absolute inset-0 bg-[#1B1210]/45 pointer-events-none flex items-center justify-center">
+          <span className="bg-[#EF4444] text-white text-[10px] font-black px-2 py-0.5 rounded-full border-2 border-[#2D1E1A]">
+            NO POWER
+          </span>
+        </div>
+      )}
+
+      {/* Top Row: Room Name & Stars */}
+      <div className="relative z-10 flex items-center justify-between gap-1 px-1.5 pt-1">
+        <span className="bg-[#FFF8EB]/95 border-2 border-[#2D1E1A] rounded-md px-1.5 py-0.5 font-display font-bold text-[10px] text-[#2D1E1A] leading-none truncate max-w-[72%]">
+          {def.shortName}
+        </span>
+
+        {room.state === 'open' && (
+          <div className="flex items-center gap-0.5 bg-[#2D1E1A]/90 rounded-md px-1 py-0.5">
+            {Array.from({ length: room.star }).map((_, i) => (
+              <Star key={i} className="w-2.5 h-2.5 fill-[#FACC15] text-[#FACC15]" />
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Construction States Overlay */}
+      {room.state === 'framing' && (
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#92400E]/45 backdrop-blur-[1px]">
+          <div className="flex items-center gap-1 bg-[#F97316] text-white cartoon-btn rounded-full px-3 py-1.5 font-display font-bold text-xs">
+            <Hammer className="w-4 h-4 stroke-[2.5]" />
+            BUILD
+          </div>
+        </div>
+      )}
+
+      {room.state === 'building' && (
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#78350F]/55 px-3">
+          <div className="font-display font-bold text-xs text-white text-stroke-sm mb-1.5">
+            Building... {progressPct}%
+          </div>
+          <div className="w-full max-w-[110px] h-3 bg-[#2D1E1A] rounded-full p-0.5">
+            <div
+              className="h-full bg-[#FB923C] rounded-full transition-all duration-100"
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {room.state === 'unpainted' && (
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#E5E7EB]/65 backdrop-blur-[1px]">
+          <div className="flex items-center gap-1 bg-[#38BDF8] text-[#2D1E1A] cartoon-btn rounded-full px-3 py-1.5 font-display font-bold text-xs">
+            <Paintbrush className="w-4 h-4 stroke-[2.5]" />
+            PAINT
+          </div>
+        </div>
+      )}
+
+      {room.state === 'painting' && (
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#0284C7]/45 px-3">
+          <div className="font-display font-bold text-xs text-white text-stroke-sm mb-1.5">
+            Painting... {progressPct}%
+          </div>
+          <div className="w-full max-w-[110px] h-3 bg-[#2D1E1A] rounded-full p-0.5">
+            <div
+              className="h-full bg-[#38BDF8] rounded-full transition-all duration-100"
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {room.state === 'ready_to_open' && (
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#FDE047]/45">
+          <div className="flex items-center gap-1 bg-[#22C55E] text-white cartoon-btn rounded-full px-3.5 py-1.5 font-display font-bold text-xs animate-cash-bounce">
+            <Sparkles className="w-4 h-4 stroke-[2.5]" />
+            OPEN!
+          </div>
+        </div>
+      )}
+
+      {/* Open Room: Rent Progress Ring or Bouncing Cash Icon */}
+      {room.state === 'open' && !hasVip && !hasBurglar && (
+        <>
+          {room.rentReady ? (
+            <div
+              className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none"
+              data-testid={`rent-ready-${room.roomId}`}
+            >
+              <div className="flex items-center gap-0.5 bg-[#22C55E] text-white cartoon-border-sm rounded-full px-3 py-1.5 animate-cash-bounce">
+                <DollarSign className="w-4 h-4 stroke-[3]" />
+                <span className="font-display font-bold text-xs">{payout}</span>
+              </div>
+            </div>
+          ) : (
+            <div className="absolute bottom-1.5 right-1.5 z-10 flex items-center justify-center w-9 h-9 rounded-full bg-[#FFF8EB]/90 border-2 border-[#2D1E1A]">
+              <svg className="w-8 h-8 -rotate-90" viewBox="0 0 36 36">
+                <circle
+                  cx="18"
+                  cy="18"
+                  r={ringRadius}
+                  fill="none"
+                  stroke="#E5E7EB"
+                  strokeWidth="4"
+                />
+                <circle
+                  cx="18"
+                  cy="18"
+                  r={ringRadius}
+                  fill="none"
+                  stroke={powerOut ? '#EF4444' : '#22C55E'}
+                  strokeWidth="4"
+                  strokeDasharray={ringCirc}
+                  strokeDashoffset={ringOffset}
+                  strokeLinecap="round"
+                />
+              </svg>
+              <span className="absolute font-display font-bold text-[9px] text-[#2D1E1A]">
+                ${payout}
+              </span>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* VIP Inside Room */}
+      {vipDef && (
+        <div
+          className="absolute inset-0 z-20 flex items-end justify-center pb-1 bg-[#FDE047]/20"
+          data-testid={`vip-in-room-${vipDef.id}`}
+        >
+          <div className="relative flex flex-col items-center animate-gentle-bob">
+            {ART_ASSETS_READY ? (
+              <img
+                src={assetUrl(vipDef.assetFile)}
+                alt={vipDef.name}
+                className="h-[84px] w-auto object-contain drop-shadow-[0_3px_0_rgba(45,30,26,0.65)]"
+              />
+            ) : (
+              <div
+                className="w-12 h-12 rounded-full cartoon-border-sm flex items-center justify-center text-2xl"
+                style={{ backgroundColor: vipDef.accentColor }}
+              >
+                {vipDef.emoji}
+              </div>
+            )}
+            <span className="bg-[#FDE047] text-[#2D1E1A] border-2 border-[#2D1E1A] rounded-full px-2 py-0.5 font-display font-bold text-[10px] leading-none -mt-1 shadow-sm">
+              TAP VIP! ★
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Burglar Inside Room */}
+      {hasBurglar && (
+        <div
+          className="absolute inset-0 z-25 flex items-end justify-center pb-1 bg-[#EF4444]/30 animate-pulse"
+          data-testid="burglar-in-room"
+        >
+          <div className="relative flex flex-col items-center animate-gentle-bob">
+            {ART_ASSETS_READY ? (
+              <img
+                src={assetUrl('npc-burglar.png')}
+                alt="Sticky-Fingers Sal"
+                className="h-[82px] w-auto object-contain drop-shadow-[0_3px_0_rgba(45,30,26,0.8)]"
+              />
+            ) : (
+              <div className="w-12 h-12 rounded-full bg-[#1F2937] cartoon-border-sm flex items-center justify-center text-2xl">
+                🥷
+              </div>
+            )}
+            <span className="flex items-center gap-0.5 bg-[#EF4444] text-white border-2 border-[#2D1E1A] rounded-full px-2 py-0.5 font-display font-bold text-[10px] leading-none -mt-1">
+              <ShieldAlert className="w-3 h-3" />
+              CATCH!
+            </span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

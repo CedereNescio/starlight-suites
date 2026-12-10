@@ -1,0 +1,260 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Lock, Star, Sparkles } from 'lucide-react';
+import { GameState, HotelId, RoomInstance } from '../game/types';
+import { HOTELS, ROOMS, assetUrl } from '../game/data';
+import { ART_ASSETS_READY } from '../game/artConfig';
+import { isFloorEmpty, isSlotOccupied } from '../game/store';
+import { RoomSlotCard } from './RoomSlotCard';
+
+interface HotelTowerProps {
+  state: GameState;
+  hotelId: HotelId;
+  movingRoomUid: string | null;
+  onTapEmptySlot: (floorIndex: number, slotIndex: 0 | 1) => void;
+  onAdvanceRoom: (room: RoomInstance, e: React.MouseEvent) => void;
+  onCollectRent: (room: RoomInstance, e: React.MouseEvent) => void;
+  onInspectRoom: (room: RoomInstance) => void;
+  onUnlockHotel: (hotelId: HotelId) => void;
+  onCancelMove: () => void;
+  onTapVip?: (room: RoomInstance, e: React.MouseEvent) => void;
+  onTapBurglar?: (room: RoomInstance, e: React.MouseEvent) => void;
+}
+
+export const HotelTower: React.FC<HotelTowerProps> = ({
+  state,
+  hotelId,
+  movingRoomUid,
+  onTapEmptySlot,
+  onAdvanceRoom,
+  onCollectRent,
+  onInspectRoom,
+  onUnlockHotel,
+  onCancelMove,
+  onTapVip,
+  onTapBurglar,
+}) => {
+  const [bgFailed, setBgFailed] = useState(false);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const hotel = HOTELS[hotelId];
+  const isUnlocked = state.unlockedHotels[hotelId];
+  const hotelRooms = state.rooms.filter((r) => r.hotelId === hotelId);
+  const movingRoom = movingRoomUid
+    ? state.rooms.find((r) => r.uid === movingRoomUid) ?? null
+    : null;
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [hotelId, isUnlocked]);
+
+  const floorsTopDown = Array.from({ length: hotel.floors }, (_, i) => hotel.floors - 1 - i);
+
+  const canAffordUnlock =
+    state.cash >= hotel.unlockCost && state.discoveredVips.length >= hotel.unlockVipsRequired;
+
+  return (
+    <div
+      ref={scrollRef}
+      className={`relative flex-1 overflow-y-auto no-scrollbar bg-gradient-to-b ${hotel.skyGradient}`}
+    >
+      {/* Background Art Image (Milestone 3) */}
+      {ART_ASSETS_READY && !bgFailed && (
+        <img
+          src={assetUrl(hotel.assetFile)}
+          alt={hotel.name}
+          onError={() => setBgFailed(true)}
+          className="fixed inset-0 max-w-[460px] mx-auto w-full h-full object-cover opacity-85 pointer-events-none"
+        />
+      )}
+
+      {/* Move Mode Banner */}
+      {movingRoom && (
+        <div className="sticky top-2 z-30 mx-3 flex items-center justify-between bg-[#FEF08A] cartoon-border rounded-2xl px-3.5 py-2">
+          <span className="font-display font-bold text-xs text-[#2D1E1A]">
+            Tap an empty slot to move {ROOMS[movingRoom.roomId].shortName}
+          </span>
+          <button
+            type="button"
+            onClick={onCancelMove}
+            className="bg-[#EF4444] text-white cartoon-border-sm rounded-xl px-2.5 py-1 font-display font-bold text-xs cursor-pointer"
+          >
+            Cancel
+          </button>
+        </div>
+      )}
+
+      {/* Locked Hotel View (Grand Boulevard Palace) */}
+      {!isUnlocked ? (
+        <div className="relative z-10 flex flex-col items-center justify-center min-h-full px-5 py-10">
+          <div className="w-full max-w-[330px] bg-[#FFF8EB] cartoon-panel rounded-3xl p-5 text-center">
+            <div className="mx-auto w-16 h-16 rounded-2xl bg-[#FEF08A] cartoon-border flex items-center justify-center mb-3">
+              <Lock className="w-8 h-8 text-[#2D1E1A] stroke-[2.5]" />
+            </div>
+            <h2 className="font-display font-bold text-2xl text-[#2D1E1A]">{hotel.name}</h2>
+            <p className="text-xs font-bold text-[#6B4F44] mt-1">
+              Luxury {hotel.floors}-floor tower with prime skyline views!
+            </p>
+
+            <div className="mt-4 space-y-2 text-left">
+              <div className="flex items-center justify-between bg-[#FEF3C7] cartoon-border-sm rounded-xl px-3 py-2 text-xs font-extrabold">
+                <span>Unlock Fee</span>
+                <span className={state.cash >= hotel.unlockCost ? 'text-[#15803D]' : 'text-[#DC2626]'}>
+                  ${hotel.unlockCost.toLocaleString()}
+                </span>
+              </div>
+              <div className="flex items-center justify-between bg-[#FEF3C7] cartoon-border-sm rounded-xl px-3 py-2 text-xs font-extrabold">
+                <span className="flex items-center gap-1">
+                  <Star className="w-3.5 h-3.5 fill-[#F59E0B] text-[#2D1E1A]" />
+                  VIPs Discovered
+                </span>
+                <span
+                  className={
+                    state.discoveredVips.length >= hotel.unlockVipsRequired
+                      ? 'text-[#15803D]'
+                      : 'text-[#DC2626]'
+                  }
+                >
+                  {state.discoveredVips.length} / {hotel.unlockVipsRequired}
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onUnlockHotel(hotelId)}
+              disabled={!canAffordUnlock}
+              data-testid="btn-unlock-grand-palace"
+              className={`mt-4 w-full py-3 rounded-2xl font-display font-bold text-sm cartoon-btn cursor-pointer ${
+                canAffordUnlock
+                  ? 'bg-[#22C55E] text-white'
+                  : 'bg-[#E5E7EB] text-[#6B7280] opacity-75 cursor-not-allowed'
+              }`}
+            >
+              {canAffordUnlock ? 'UNLOCK GRAND PALACE!' : 'MEET REQUIREMENTS TO UNLOCK'}
+            </button>
+          </div>
+        </div>
+      ) : (
+        /* Unlocked Vertical Tower */
+        <div className="relative z-10 flex flex-col items-center pl-[62px] pr-2.5 pt-4 pb-5 min-h-full justify-end">
+          {/* Rooftop Sign */}
+          <div className="mb-1.5 flex items-center gap-1.5 bg-[#2D1E1A] text-[#FDE047] rounded-t-2xl border-[3px] border-[#2D1E1A] px-4 py-1.5 shadow-md">
+            <Sparkles className="w-4 h-4 fill-[#FDE047]" />
+            <span className="font-display font-bold text-xs tracking-wider uppercase">
+              {hotel.name}
+            </span>
+            <Sparkles className="w-4 h-4 fill-[#FDE047]" />
+          </div>
+
+          {/* Building Facade Frame */}
+          <div className="w-full max-w-[366px] bg-[#5C3D31]/90 cartoon-panel rounded-2xl p-2 space-y-2">
+            {floorsTopDown.map((floorIndex) => {
+              const roomsOnFloor = hotelRooms.filter((r) => r.floorIndex === floorIndex);
+              const attraction = roomsOnFloor.find((r) => ROOMS[r.roomId].kind === 'attraction');
+              const leftRoom = roomsOnFloor.find((r) => r.slotIndex === 0) ?? null;
+              const rightRoom = roomsOnFloor.find((r) => r.slotIndex === 1) ?? null;
+
+              const movingIsAttraction =
+                movingRoom ? ROOMS[movingRoom.roomId].kind === 'attraction' : false;
+
+              return (
+                <div
+                  key={floorIndex}
+                  className="relative bg-[#3E2723]/75 rounded-xl p-1.5 border-2 border-[#2D1E1A]"
+                >
+                  {/* Floor Number Badge */}
+                  <span className="absolute -left-2 top-1/2 -translate-y-1/2 z-20 w-5 h-5 rounded-full bg-[#FDE047] border-2 border-[#2D1E1A] font-display font-bold text-[10px] flex items-center justify-center text-[#2D1E1A]">
+                    {floorIndex + 1}
+                  </span>
+
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {attraction ? (
+                      <RoomSlotCard
+                        state={state}
+                        room={attraction}
+                        floorIndex={floorIndex}
+                        slotIndex={0}
+                        isFullWidth
+                        moveModeActive={!!movingRoom}
+                        canPlaceHere={false}
+                        onTapEmpty={onTapEmptySlot}
+                        onAdvanceRoom={onAdvanceRoom}
+                        onCollectRent={onCollectRent}
+                        onInspectRoom={onInspectRoom}
+                        onTapVip={onTapVip}
+                        onTapBurglar={onTapBurglar}
+                      />
+                    ) : (
+                      <>
+                        <RoomSlotCard
+                          state={state}
+                          room={leftRoom}
+                          floorIndex={floorIndex}
+                          slotIndex={0}
+                          moveModeActive={!!movingRoom}
+                          canPlaceHere={
+                            movingRoom
+                              ? movingIsAttraction
+                                ? isFloorEmpty(state, hotelId, floorIndex, movingRoom.uid)
+                                : !isSlotOccupied(state, hotelId, floorIndex, 0, movingRoom.uid)
+                              : true
+                          }
+                          onTapEmpty={onTapEmptySlot}
+                          onAdvanceRoom={onAdvanceRoom}
+                          onCollectRent={onCollectRent}
+                          onInspectRoom={onInspectRoom}
+                          onTapVip={onTapVip}
+                          onTapBurglar={onTapBurglar}
+                        />
+                        <RoomSlotCard
+                          state={state}
+                          room={rightRoom}
+                          floorIndex={floorIndex}
+                          slotIndex={1}
+                          moveModeActive={!!movingRoom}
+                          canPlaceHere={
+                            movingRoom
+                              ? movingIsAttraction
+                                ? isFloorEmpty(state, hotelId, floorIndex, movingRoom.uid)
+                                : !isSlotOccupied(state, hotelId, floorIndex, 1, movingRoom.uid)
+                              : true
+                          }
+                          onTapEmpty={onTapEmptySlot}
+                          onAdvanceRoom={onAdvanceRoom}
+                          onCollectRent={onCollectRent}
+                          onInspectRoom={onInspectRoom}
+                          onTapVip={onTapVip}
+                          onTapBurglar={onTapBurglar}
+                        />
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+
+            {/* Ground Floor Lobby */}
+            <div
+              className="relative rounded-xl border-[3px] border-[#2D1E1A] px-4 py-3 flex items-center justify-between overflow-hidden"
+              style={{ backgroundColor: hotel.lobbyColor }}
+            >
+              <div className="flex flex-col">
+                <span className="font-display font-bold text-sm text-white text-stroke-sm">
+                  GRAND LOBBY
+                </span>
+                <span className="text-[11px] font-extrabold text-[#FFF8EB]/95">
+                  {hotelRooms.filter((r) => r.state === 'open').length} Open Rooms
+                </span>
+              </div>
+              <div className="w-12 h-11 rounded-t-full bg-[#FEF08A] border-[3px] border-[#2D1E1A] flex items-center justify-center shadow-inner">
+                <span className="text-lg">🚪</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
