@@ -44,3 +44,7 @@ Work through each milestone strictly in order. Do not advance until the current 
 - **Verify:** `npm run build` succeeds with zero TypeScript errors and zero browser console errors on final screenshot pass.
 - **Commit:** `polish(m4): mobile viewport qa fixes and final release polish`
 - **Publish:** Push `main`, then publish the production `dist/` directory to the `gh-pages` branch on `origin` (including a `.nojekyll` file in `dist/`).
+
+## Post-v1.0 Expansion Roadmap (v1.1 – v1.4)
+- Staged post-launch releases (v1.1 through v1.4) are specified in [`docs/EXPANSION_ROADMAP.md`](./EXPANSION_ROADMAP.md). Execute one release at a time and wait for explicit user approval before starting the next release.
+
