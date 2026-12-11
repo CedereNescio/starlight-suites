@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import {
+  CAMEO_LIST,
+  CAMEOS,
   HOTELS,
   MAX_EXTRA_FLOORS,
   POWER_SURGE_COST_GOLD,
@@ -26,6 +28,8 @@ import { pickWeightedVipAndRoom } from './vipLogic';
 import { guestTurnover } from './guestTurnover';
 import {
   ActiveStreetEvent,
+  CameoDefinition,
+  CameoId,
   ChanceCardOutcome,
   GameState,
   HotelId,
@@ -110,12 +114,24 @@ export function getUniqueOpenRoomTypes(state: GameState): Set<RoomId> {
   return set;
 }
 
+export function getRecruitedCameosForRoom(state: GameState, roomId: RoomId): CameoDefinition[] {
+  const recruited = state.recruitedCameos ?? [];
+  return recruited
+    .map((id) => CAMEOS[id])
+    .filter((c): c is CameoDefinition => Boolean(c) && c.roomId === roomId);
+}
+
+export function getRoomCameoBonusPct(state: GameState, roomId: RoomId): number {
+  return getRecruitedCameosForRoom(state, roomId).reduce((sum, c) => sum + c.rentBonusPct, 0);
+}
+
 export function getRoomRentPayout(state: GameState, room: RoomInstance): number {
   const def = ROOMS[room.roomId];
   const starMult = STAR_RENT_MULTIPLIER[room.star];
   const vipMult = 1 + state.discoveredVips.length * (VIP_RENT_BONUS_PCT / 100);
+  const cameoMult = 1 + getRoomCameoBonusPct(state, room.roomId) / 100;
   const eventMult = getStreetEventRentMult(state, room.hotelId);
-  return Math.round(def.baseRent * starMult * vipMult * eventMult);
+  return Math.round(def.baseRent * starMult * vipMult * cameoMult * eventMult);
 }
 
 export function getOpenRooms(state: GameState): RoomInstance[] {
@@ -167,6 +183,7 @@ class GameStore {
   // Slower, cozier ambient event intervals
   private nextVipCheckAt = Date.now() + 45000;
   private nextBurglarCheckAt = Date.now() + 140000;
+  private nextCameoCheckAt = Date.now() + 28000;
 
   constructor() {
     const loaded = this.initFromStorage();
@@ -419,6 +436,12 @@ class GameStore {
       changed = true;
     }
 
+    let nextSidewalkCameo = s.activeSidewalkCameo ?? null;
+    if (nextSidewalkCameo && now >= nextSidewalkCameo.expiresAt) {
+      nextSidewalkCameo = null;
+      changed = true;
+    }
+
     if (changed || roomsChanged) {
       this.state = {
         ...s,
@@ -429,6 +452,7 @@ class GameStore {
         rooms: roomsChanged ? nextRooms : s.rooms,
         activeVip: nextActiveVip,
         activeBurglar: nextActiveBurglar,
+        activeSidewalkCameo: nextSidewalkCameo,
         chanceCardReady: nextChanceReady,
         nextChanceCardAt: nextChanceAt,
       };
@@ -446,6 +470,12 @@ class GameStore {
     if (!this.state.activeBurglar && now >= this.nextBurglarCheckAt) {
       this.nextBurglarCheckAt = now + 220000 + Math.random() * 100000;
       this.trySpawnBurglar();
+    }
+
+    // Periodic Sidewalk Cameo stroll (35-55s spacing when player owns matching room)
+    if (!this.state.activeSidewalkCameo && now >= this.nextCameoCheckAt) {
+      this.nextCameoCheckAt = now + 35000 + Math.random() * 20000;
+      this.trySpawnSidewalkCameo();
     }
 
     // Throttled 3-second backup autosave
@@ -904,6 +934,73 @@ class GameStore {
     );
     this.emitEffect({ type: 'burglar_caught' });
     return { cash, goldBars };
+  }
+
+  public trySpawnSidewalkCameo(
+    preferredHotelId?: HotelId,
+    forceReplace = false
+  ): CameoId | null {
+    if (!forceReplace && this.state.activeSidewalkCameo) return null;
+    const recruited = new Set(this.state.recruitedCameos ?? []);
+    const openRooms = getOpenRooms(this.state);
+    if (openRooms.length === 0) return null;
+
+    const candidates: Array<{ cameo: CameoDefinition; hotelId: HotelId }> = [];
+    for (const cameo of CAMEO_LIST) {
+      if (recruited.has(cameo.id)) continue;
+      const matchingRooms = openRooms.filter((r) => r.roomId === cameo.roomId);
+      if (matchingRooms.length === 0) continue;
+      const preferredRoom = preferredHotelId
+        ? matchingRooms.find((r) => r.hotelId === preferredHotelId)
+        : undefined;
+      const targetHotel = (preferredRoom ?? matchingRooms[0]).hotelId;
+      candidates.push({ cameo, hotelId: targetHotel });
+    }
+
+    if (candidates.length === 0) return null;
+
+    // In debug/force mode, prefer Almond if Almond's Cat Cafe is owned & unrecruited
+    const almondPick = forceReplace ? candidates.find((c) => c.cameo.id === 'almond') : undefined;
+    const picked = almondPick ?? candidates[Math.floor(Math.random() * candidates.length)];
+    const now = Date.now();
+
+    this.updateState(
+      (prev) => ({
+        ...prev,
+        activeSidewalkCameo: {
+          cameoId: picked.cameo.id,
+          hotelId: picked.hotelId,
+          spawnedAt: now,
+          expiresAt: now + 28000,
+        },
+      }),
+      false
+    );
+    return picked.cameo.id;
+  }
+
+  public recruitCameo(cameoId: CameoId): CameoDefinition | null {
+    const cameo = CAMEOS[cameoId];
+    if (!cameo) return null;
+    const alreadyRecruited = (this.state.recruitedCameos ?? []).includes(cameoId);
+    if (alreadyRecruited) {
+      if (this.state.activeSidewalkCameo?.cameoId === cameoId) {
+        this.updateState((prev) => ({ ...prev, activeSidewalkCameo: null }), false);
+      }
+      return null;
+    }
+
+    this.updateState(
+      (prev) => ({
+        ...prev,
+        recruitedCameos: [...(prev.recruitedCameos ?? []), cameoId],
+        activeSidewalkCameo:
+          prev.activeSidewalkCameo?.cameoId === cameoId ? null : prev.activeSidewalkCameo,
+      }),
+      true
+    );
+    this.emitEffect({ type: 'confetti' });
+    return cameo;
   }
 
   public triggerChanceCardReady(): void {

@@ -3,7 +3,7 @@ import { X, Star, ArrowUpCircle, Move, Trash2, Sparkles, ZoomIn } from 'lucide-r
 import { GameState, RoomInstance } from '../game/types';
 import { ROOMS, getUpgradeCost, assetUrl } from '../game/data';
 import { ART_ASSETS_READY } from '../game/artConfig';
-import { getRoomRentPayout } from '../game/store';
+import { getRecruitedCameosForRoom, getRoomRentPayout } from '../game/store';
 
 interface RoomInspectorModalProps {
   state: GameState;
@@ -26,6 +26,7 @@ export const RoomInspectorModal: React.FC<RoomInspectorModalProps> = ({
 }) => {
   const def = ROOMS[room.roomId];
   const currentPayout = getRoomRentPayout(state, room);
+  const recruitedCameos = getRecruitedCameosForRoom(state, room.roomId);
   const upgradeCost = getUpgradeCost(room.roomId, room.star);
   const canAffordUpgrade =
     !!upgradeCost &&
@@ -96,6 +97,29 @@ export const RoomInspectorModal: React.FC<RoomInspectorModalProps> = ({
               </span>
             ))}
           </div>
+
+          {recruitedCameos.length > 0 && (
+            <div
+              className="mt-2.5 flex flex-wrap gap-1.5"
+              data-testid="inspector-cameo-badges"
+            >
+              {recruitedCameos.map((cameo) => (
+                <div
+                  key={cameo.id}
+                  className="inline-flex items-center gap-1.5 bg-[#DCFCE7] cartoon-border-sm rounded-full pl-1 pr-2.5 py-0.5"
+                >
+                  <img
+                    src={assetUrl(cameo.assetFile)}
+                    alt={cameo.name}
+                    className="w-6 h-6 rounded-full bg-white border border-[#2D1E1A] object-contain"
+                  />
+                  <span className="text-[10.5px] font-black text-[#14532D]">
+                    {cameo.name} (+{cameo.rentBonusPct}% Rent)
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
 
           <div className="mt-3 grid grid-cols-2 gap-2 bg-[#FEF3C7]/70 cartoon-border-sm rounded-2xl p-2.5 text-center">
             <div>

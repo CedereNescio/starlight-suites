@@ -1,6 +1,7 @@
-import { HOTELS, MAX_EXTRA_FLOORS, ROOMS, STREET_EVENTS, VIPS } from './data';
+import { CAMEOS, HOTELS, MAX_EXTRA_FLOORS, ROOMS, STREET_EVENTS, VIPS } from './data';
 import {
   ActiveStreetEvent,
+  CameoId,
   GameState,
   HotelId,
   PropertyId,
@@ -82,6 +83,7 @@ export function createInitialState(): GameState {
     discoveredVips: [],
     unseenVipIds: [],
     recruitedCameos: [],
+    activeSidewalkCameo: null,
     activeVip: null,
     activeBurglar: null,
     activeStreetEvents: {},
@@ -191,10 +193,12 @@ export function migrateSaveData(raw: unknown): GameState | null {
   const rooms = sanitizeRooms(parsed.rooms);
   const discoveredVips = sanitizeVipList(parsed.discoveredVips);
   const unseenVipIds = sanitizeVipList(parsed.unseenVipIds);
-  const recruitedCameos = Array.isArray(parsed.recruitedCameos)
+  const recruitedCameos: CameoId[] = Array.isArray(parsed.recruitedCameos)
     ? Array.from(
         new Set(
-          parsed.recruitedCameos.filter((c): c is string => typeof c === 'string' && c.length > 0)
+          parsed.recruitedCameos.filter(
+            (c): c is CameoId => typeof c === 'string' && c in CAMEOS
+          )
         )
       )
     : [];
@@ -254,6 +258,7 @@ export function migrateSaveData(raw: unknown): GameState | null {
     discoveredVips,
     unseenVipIds,
     recruitedCameos,
+    activeSidewalkCameo: null,
     activeVip,
     activeBurglar,
     activeStreetEvents,

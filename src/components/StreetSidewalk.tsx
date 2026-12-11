@@ -1,7 +1,7 @@
 import React from 'react';
-import { PartyPopper, Clock, Sparkles } from 'lucide-react';
-import { GameState, HotelId } from '../game/types';
-import { GUEST_SPRITE_FILES, STREET_EVENTS, assetUrl } from '../game/data';
+import { PartyPopper, Clock, Sparkles, Star } from 'lucide-react';
+import { CameoId, GameState, HotelId } from '../game/types';
+import { CAMEOS, GUEST_SPRITE_FILES, STREET_EVENTS, assetUrl } from '../game/data';
 import { getActiveStreetEvent } from '../game/store';
 import { useGuestTurnover } from '../game/guestTurnover';
 import { formatCountdown } from './TopHud';
@@ -11,18 +11,24 @@ interface StreetSidewalkProps {
   state: GameState;
   hotelId: HotelId;
   onOpenStreetEvents: () => void;
+  onRecruitCameo?: (cameoId: CameoId, e: React.MouseEvent) => void;
 }
 
 export const StreetSidewalk: React.FC<StreetSidewalkProps> = ({
   state,
   hotelId,
   onOpenStreetEvents,
+  onRecruitCameo,
 }) => {
   const activeEvent = getActiveStreetEvent(state, hotelId);
   const eventDef = activeEvent ? STREET_EVENTS[activeEvent.id] : null;
   const extraTraffic = Boolean(eventDef?.extraTraffic);
   const turnover = useGuestTurnover();
   const exitingForHotel = turnover.exitingGuests.filter((g) => g.hotelId === hotelId);
+  const activeCameo =
+    state.activeSidewalkCameo && state.activeSidewalkCameo.hotelId === hotelId
+      ? CAMEOS[state.activeSidewalkCameo.cameoId]
+      : null;
 
   // Relaxed strolling pedestrians matching the lobby's character scale (58px tall)
   const pedestrians = [
@@ -143,6 +149,48 @@ export const StreetSidewalk: React.FC<StreetSidewalkProps> = ({
             </div>
           ))}
         </div>
+
+        {/* Tappable Sidewalk Cameo with Golden Sparkle Aura & ! Star Badge */}
+        {activeCameo && (
+          <div
+            key={`cameo-${activeCameo.id}-${state.activeSidewalkCameo?.spawnedAt ?? 0}`}
+            style={{ animationDuration: '26s', animationDelay: '-4s' }}
+            className="pointer-events-none absolute bottom-[34px] left-0 z-30 animate-stroll-right"
+          >
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onRecruitCameo?.(activeCameo.id, e);
+              }}
+              aria-label={`Recruit ${activeCameo.name} to hotel`}
+              data-testid={`sidewalk-cameo-${activeCameo.id}`}
+              className="pointer-events-auto relative flex flex-col items-center justify-end min-w-[58px] min-h-[78px] px-1 cursor-pointer group active:scale-95 transition-transform"
+            >
+              {/* Golden Sparkle Halo */}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-1 inset-x-1 h-12 rounded-full bg-[#FDE047]/65 blur-[6px] animate-pulse"
+              />
+              {/* Bouncing Golden ! / Star Recruit Badge */}
+              <span className="relative z-10 mb-0.5 inline-flex items-center gap-0.5 bg-gradient-to-b from-[#FEF08A] to-[#F59E0B] border-2 border-[#2D1E1A] rounded-full px-1.5 py-0.5 shadow-sm animate-bounce">
+                <Star className="w-2.5 h-2.5 fill-[#EF4444] text-[#2D1E1A] stroke-[2.5]" />
+                <span className="font-display font-black text-[9px] text-[#2D1E1A] leading-none">
+                  !
+                </span>
+              </span>
+              <div className="relative z-10 drop-shadow-[0_0_6px_rgba(250,204,21,0.95)]">
+                <AnimatedCharacter
+                  src={assetUrl(activeCameo.assetFile)}
+                  alt={activeCameo.name}
+                  mode="walk"
+                  facing="right"
+                  heightPx={activeCameo.isPet ? 52 : 60}
+                />
+              </div>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Host / Extend Street Event Action Bar (pointer-events-auto) */}

@@ -13,7 +13,7 @@ import {
 import { GameState, RoomInstance } from '../game/types';
 import { GUEST_SPRITE_FILES, ROOMS, VIPS, assetUrl } from '../game/data';
 import { ART_ASSETS_READY } from '../game/artConfig';
-import { getRoomRentPayout, isPowerSurgeActive } from '../game/store';
+import { getRecruitedCameosForRoom, getRoomRentPayout, isPowerSurgeActive } from '../game/store';
 import { useGuestTurnover } from '../game/guestTurnover';
 import { AnimatedCharacter } from './AnimatedCharacter';
 
@@ -197,7 +197,7 @@ export const RoomSlotCard: React.FC<RoomSlotCardProps> = ({
         </div>
       )}
 
-      {/* Layer 2: 2.5D Walkable Guest Lane (strolling civilian guests with rent-cycle turnover) */}
+      {/* Layer 2: 2.5D Walkable Guest Lane (strolling civilian guests + permanent recruited cameos) */}
       {room.state === 'open' && !powerOut && !hasFire && !hasBurglar && (
         <div className="pointer-events-none absolute inset-0 z-[5] overflow-hidden">
           <div
@@ -231,6 +231,26 @@ export const RoomSlotCard: React.FC<RoomSlotCardProps> = ({
               />
             </div>
           )}
+          {/* Permanently Recruited Cameo Regulars (unaffected by rent-cycle guest turnover) */}
+          {getRecruitedCameosForRoom(state, room.roomId).map((cameo, idx) => (
+            <div
+              key={cameo.id}
+              data-testid={`room-cameo-${cameo.id}`}
+              className={`absolute bottom-[8px] ${
+                idx === 0 ? 'animate-guest-wander-b' : 'animate-guest-wander-a'
+              }`}
+              style={{ animationDelay: `${-2.5 - idx * 4}s` }}
+            >
+              <AnimatedCharacter
+                src={assetUrl(cameo.assetFile)}
+                alt={cameo.name}
+                mode="walk"
+                facing={idx % 2 === 0 ? 'right' : 'left'}
+                heightPx={cameo.isPet ? 46 : 52}
+                phaseDelaySec={-0.25 * idx}
+              />
+            </div>
+          ))}
         </div>
       )}
 

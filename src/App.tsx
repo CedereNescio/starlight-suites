@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  CameoId,
   ChanceCardOutcome,
   FloatingText,
   HotelId,
@@ -467,6 +468,29 @@ export default function App() {
     gameStore.resetSave();
   };
 
+  const [cameoToast, setCameoToast] = useState<string | null>(null);
+
+  const handleRecruitCameo = useCallback(
+    (cameoId: CameoId, e: React.MouseEvent) => {
+      const cameo = gameStore.recruitCameo(cameoId);
+      if (!cameo) return;
+      const roomDef = ROOMS[cameo.roomId];
+      sfx.playOpen();
+      spawnFloatingText(
+        `+${cameo.rentBonusPct}% Rent!`,
+        '#FDE047',
+        e.clientX,
+        e.clientY - 12
+      );
+      const msg = `${cameo.name} joined ${roomDef.name}! +${cameo.rentBonusPct}% Permanent Rent`;
+      setCameoToast(msg);
+      window.setTimeout(() => {
+        setCameoToast((prev) => (prev === msg ? null : prev));
+      }, 4200);
+    },
+    [spawnFloatingText]
+  );
+
   const handleCollectBill = useCallback(
     (clientX: number, clientY: number) => {
       const amount = gameStore.collectFallingBill();
@@ -580,11 +604,24 @@ export default function App() {
             }}
             onBuyExtraFloor={handleBuyExtraFloor}
             onOpenStreetEvents={() => setStreetEventsOpen(true)}
+            onRecruitCameo={handleRecruitCameo}
             onCancelMove={() => setMovingRoomUid(null)}
             onTapVip={handleTapVip}
             onTapBurglar={handleTapBurglar}
             onTapRoomFire={handleTapRoomFire}
           />
+        )}
+
+        {/* Cameo Recruitment Celebration Toast */}
+        {cameoToast && (
+          <div
+            data-testid="cameo-recruit-toast"
+            className="pointer-events-none absolute bottom-[104px] inset-x-3 z-40 flex justify-center animate-pop-in"
+          >
+            <div className="bg-gradient-to-r from-[#FEF08A] via-[#FDE047] to-[#FBBF24] text-[#2D1E1A] cartoon-border rounded-2xl px-3.5 py-2 font-display font-bold text-xs text-center shadow-lg">
+              ✨ {cameoToast}
+            </div>
+          </div>
         )}
 
         {/* QA Debug Strip (only when ?debug=1 is in URL) */}
@@ -616,6 +653,19 @@ export default function App() {
               className="px-1.5 py-1 rounded bg-[#FACC15] text-[#2D1E1A] font-black cursor-pointer"
             >
               VIP
+            </button>
+            <button
+              type="button"
+              data-testid="debug-cameo"
+              onClick={() =>
+                gameStore.trySpawnSidewalkCameo(
+                  state.activeView === 'power_co' ? 'sunset_inn' : state.activeView,
+                  true
+                )
+              }
+              className="px-1.5 py-1 rounded bg-[#34D399] text-[#2D1E1A] font-black cursor-pointer"
+            >
+              Cameo
             </button>
             <button
               type="button"

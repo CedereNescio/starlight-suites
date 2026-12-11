@@ -2,7 +2,7 @@ import React from 'react';
 import { ArrowLeft, Star, ArrowUpCircle, Sparkles, DollarSign } from 'lucide-react';
 import { GameState, RoomInstance } from '../game/types';
 import { GUEST_SPRITE_FILES, ROOMS, VIPS, assetUrl, getUpgradeCost } from '../game/data';
-import { getRoomRentPayout } from '../game/store';
+import { getRecruitedCameosForRoom, getRoomRentPayout } from '../game/store';
 import { useGuestTurnover } from '../game/guestTurnover';
 import { AnimatedCharacter } from './AnimatedCharacter';
 
@@ -33,6 +33,7 @@ export const RoomZoomModal: React.FC<RoomZoomModalProps> = ({
 }) => {
   const def = ROOMS[room.roomId];
   const payout = getRoomRentPayout(state, room);
+  const recruitedCameos = getRecruitedCameosForRoom(state, room.roomId);
   const upgradeCost = getUpgradeCost(room.roomId, room.star);
   const canAffordUpgrade =
     !!upgradeCost &&
@@ -136,6 +137,26 @@ export const RoomZoomModal: React.FC<RoomZoomModalProps> = ({
                 />
               </div>
             )}
+            {/* Permanently Recruited Cameo Regulars (behind foreground furniture!) */}
+            {recruitedCameos.map((cameo, idx) => (
+              <div
+                key={cameo.id}
+                data-testid={`zoom-cameo-${cameo.id}`}
+                className={`absolute bottom-[18px] ${
+                  idx === 0 ? 'animate-guest-wander-b' : 'animate-guest-wander-a'
+                }`}
+                style={{ animationDelay: `${-2 - idx * 4}s` }}
+              >
+                <AnimatedCharacter
+                  src={assetUrl(cameo.assetFile)}
+                  alt={cameo.name}
+                  mode="walk"
+                  facing={idx % 2 === 0 ? 'right' : 'left'}
+                  heightPx={cameo.isPet ? 84 : 94}
+                  phaseDelaySec={-0.2 * idx}
+                />
+              </div>
+            ))}
           </div>
 
           {/* Layer 3: Transparent Foreground Furniture/Prop Cutout Strip (characters pass behind!) */}

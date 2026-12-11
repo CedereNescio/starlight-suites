@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Lock, Star, Sparkles, ArrowUpCircle } from 'lucide-react';
-import { GameState, HotelId, RoomInstance } from '../game/types';
+import { CameoId, GameState, HotelId, RoomInstance } from '../game/types';
 import {
   GUEST_SPRITE_FILES,
   HOTELS,
@@ -27,6 +27,7 @@ interface HotelTowerProps {
   onUnlockHotel: (hotelId: HotelId) => void;
   onBuyExtraFloor: (hotelId: HotelId) => void;
   onOpenStreetEvents: () => void;
+  onRecruitCameo?: (cameoId: CameoId, e: React.MouseEvent) => void;
   onCancelMove: () => void;
   onTapVip?: (room: RoomInstance, e: React.MouseEvent) => void;
   onTapBurglar?: (room: RoomInstance, e: React.MouseEvent) => void;
@@ -45,6 +46,7 @@ export const HotelTower: React.FC<HotelTowerProps> = ({
   onUnlockHotel,
   onBuyExtraFloor,
   onOpenStreetEvents,
+  onRecruitCameo,
   onCancelMove,
   onTapVip,
   onTapBurglar,
@@ -346,6 +348,7 @@ export const HotelTower: React.FC<HotelTowerProps> = ({
             state={state}
             hotelId={hotelId}
             onOpenStreetEvents={onOpenStreetEvents}
+            onRecruitCameo={onRecruitCameo}
           />
         </div>
       )}

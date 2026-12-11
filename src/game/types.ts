@@ -54,7 +54,41 @@ export type VipId =
   | 'willyham'
   | 'mj'
   | 'spooderman'
-  | 'redmo';
+  | 'redmo'
+  | 'donnie'
+  | 'kim'
+  | 'kanyay'
+  | 'gambingo'
+  | 'rachael'
+  | 'adam'
+  | 'piggish'
+  | 'markipillar';
+
+export type CameoId =
+  | 'almond'
+  | 'perkup_barista'
+  | 'perkup_guitar'
+  | 'greendale_pal'
+  | 'bunker_angel'
+  | 'groovy_pal';
+
+export interface CameoDefinition {
+  id: CameoId;
+  name: string;
+  shortTitle: string;
+  roomId: RoomId;
+  assetFile: string;
+  rentBonusPct: number;
+  blurb: string;
+  isPet?: boolean;
+}
+
+export interface ActiveSidewalkCameo {
+  cameoId: CameoId;
+  hotelId: HotelId;
+  spawnedAt: number;
+  expiresAt: number;
+}
 
 export interface RoomDefinition {
   id: RoomId;
@@ -227,7 +261,8 @@ export interface GameState {
   rooms: RoomInstance[];
   discoveredVips: VipId[];
   unseenVipIds: VipId[];
-  recruitedCameos: string[];
+  recruitedCameos: CameoId[];
+  activeSidewalkCameo: ActiveSidewalkCameo | null;
   activeVip: ActiveVipVisit | null;
   activeBurglar: ActiveBurglar | null;
   activeStreetEvents: Partial<Record<HotelId, ActiveStreetEvent | null>>;

@@ -79,7 +79,7 @@ All future art assets generated with Nano Banana 3 MUST continue to pass `public
 ## Release v1.3 — Mega Theme Pack, 13 New Parody Celebrities & Sidewalk Cameo Recruitment (WAIT FOR APPROVAL)
 
 ### 1. 7 New Themed Rooms & Attractions (Referenced to `art-bible.png`)
-- **Almond's Cat Cafe** (Attraction or Suite — `Cozy`, `Foodie`): Sunny pastel cat cafe with scratching posts, coffee counter, and a featured portrait/lounging spot for **Almond**, a sweet white tabby cat with grey markings around his face.
+- **Almond's Cat Cafe** (Full-Width / Double-Wide Attraction — `Cozy`, `Foodie`, `16:9` wide cutaway art): Sunny pastel cat cafe with scratching posts, coffee counter, and a featured portrait/lounging spot for **Almond**, a sweet white tabby cat with grey markings around his face.
 - **Pops' Junk Room** (Half-Width Suite — `Retro`, `Quirky`): Cozy cluttered treasure trove of vintage radios, rusty tools, mismatched chairs, and mystery boxes (required to summon Pops).
 - **Greendale Study Room** (*Community* parody — `Hangout`, `Quirky`): Long library table, conspiracy yarn whiteboard, pillow-fort nook, trophy shelf.
 - **Vault-Tec Shelter Suite** (*Fallout* parody — `Retro`, `SciFi`): Round heavy steel gear door, mint-green atomic diner booth, bobblehead shelf, glowing soda bottles.
