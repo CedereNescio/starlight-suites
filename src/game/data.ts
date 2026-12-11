@@ -880,6 +880,12 @@ export const GUEST_SPRITE_FILES: string[] = [
   'guest-4.png',
   'guest-5.png',
   'guest-6.png',
+  'guest-7.png',
+  'guest-8.png',
+  'guest-9.png',
+  'guest-10.png',
+  'guest-11.png',
+  'guest-12.png',
 ];
 
 export const STREET_EVENTS: Record<StreetEventId, StreetEventDefinition> = {

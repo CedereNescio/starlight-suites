@@ -31,17 +31,20 @@ export const StreetSidewalk: React.FC<StreetSidewalkProps> = ({
       : null;
 
   // Relaxed strolling pedestrians matching the lobby's character scale (58px tall)
+  const hotelOffset = hotelId === 'grand_palace' ? 6 : 0;
+  const pickGuest = (idx: number) =>
+    GUEST_SPRITE_FILES[(hotelOffset + idx) % GUEST_SPRITE_FILES.length];
   const pedestrians = [
-    { file: GUEST_SPRITE_FILES[0], dir: 'right' as const, delay: '0s', duration: '20s', phase: 0 },
-    { file: GUEST_SPRITE_FILES[2], dir: 'left' as const, delay: '-7s', duration: '22s', phase: -0.3 },
-    { file: GUEST_SPRITE_FILES[4], dir: 'right' as const, delay: '-13s', duration: '21s', phase: -0.6 },
+    { file: pickGuest(0), dir: 'right' as const, delay: '0s', duration: '20s', phase: 0 },
+    { file: pickGuest(2), dir: 'left' as const, delay: '-7s', duration: '22s', phase: -0.3 },
+    { file: pickGuest(4), dir: 'right' as const, delay: '-13s', duration: '21s', phase: -0.6 },
     ...(extraTraffic
       ? [
-          { file: GUEST_SPRITE_FILES[1], dir: 'left' as const, delay: '-3s', duration: '18s', phase: -0.2 },
-          { file: GUEST_SPRITE_FILES[3], dir: 'right' as const, delay: '-9s', duration: '19s', phase: -0.5 },
-          { file: GUEST_SPRITE_FILES[5], dir: 'left' as const, delay: '-15s', duration: '20s', phase: -0.8 },
+          { file: pickGuest(1), dir: 'left' as const, delay: '-3s', duration: '18s', phase: -0.2 },
+          { file: pickGuest(3), dir: 'right' as const, delay: '-9s', duration: '19s', phase: -0.5 },
+          { file: pickGuest(5), dir: 'left' as const, delay: '-15s', duration: '20s', phase: -0.8 },
         ]
-      : [{ file: GUEST_SPRITE_FILES[1], dir: 'left' as const, delay: '-16s', duration: '23s', phase: -0.45 }]),
+      : [{ file: pickGuest(1), dir: 'left' as const, delay: '-16s', duration: '23s', phase: -0.45 }]),
   ];
 
   return (
