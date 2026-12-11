@@ -514,7 +514,7 @@ export default function App() {
   const hasGuestbookNotification = state.unseenVipIds.length > 0 || hasAchievableNewVip;
 
   return (
-    <div className="h-[100dvh] w-screen bg-[#1B1210] flex items-center justify-center overflow-hidden">
+    <div className="h-[100vh] min-h-[100vh] w-screen bg-[#1B1210] flex items-center justify-center overflow-hidden">
       {/* Centered Mobile Portrait Frame */}
       <div
         ref={frameRef}

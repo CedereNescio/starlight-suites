@@ -28,11 +28,11 @@ export const BuildMenuModal: React.FC<BuildMenuModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-[#1B1210]/65 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#1B1210]/65 backdrop-blur-[2px] safe-sheet-pt"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[460px] max-h-[82vh] flex flex-col bg-[#FFF8EB] cartoon-panel rounded-t-3xl border-b-0 overflow-hidden animate-pop-in"
+        className="w-full max-w-[460px] max-h-full flex flex-col bg-[#FFF8EB] cartoon-panel rounded-t-3xl border-b-0 overflow-hidden animate-pop-in"
         onClick={(e) => e.stopPropagation()}
         data-testid="modal-build-menu"
       >
@@ -89,7 +89,7 @@ export const BuildMenuModal: React.FC<BuildMenuModalProps> = ({
         )}
 
         {/* Room List */}
-        <div className="flex-1 overflow-y-auto px-4 py-3 space-y-2.5">
+        <div className="flex-1 overflow-y-auto px-4 pt-3 safe-sheet-pb space-y-2.5">
           {items.map((def) => {
             const canAfford = state.cash >= def.cost;
             const canPlace = def.kind === 'suite' || floorEmpty;

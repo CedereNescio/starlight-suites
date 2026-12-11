@@ -53,10 +53,10 @@ export const RoomZoomModal: React.FC<RoomZoomModalProps> = ({
 
   return (
     <div
-      className="absolute inset-0 z-50 flex flex-col bg-[#1B1210]/90 backdrop-blur-[3px] p-3 justify-center items-center"
+      className="absolute inset-0 z-50 flex flex-col bg-[#1B1210]/90 backdrop-blur-[3px] px-3 safe-modal-inset justify-center items-center"
       data-testid="room-zoom-modal"
     >
-      <div className="w-full max-w-[390px] bg-[#FFF8EB] cartoon-panel rounded-3xl overflow-hidden animate-pop-in flex flex-col">
+      <div className="w-full max-w-[390px] max-h-full bg-[#FFF8EB] cartoon-panel rounded-3xl overflow-hidden animate-pop-in flex flex-col">
         {/* Top Bar with Back to Tower */}
         <div className="flex items-center justify-between gap-2 px-3 py-2.5 bg-[#FDE68A] border-b-[3px] border-[#2D1E1A]">
           <button

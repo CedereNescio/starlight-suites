@@ -23,12 +23,12 @@ export const StreetEventsModal: React.FC<StreetEventsModalProps> = ({
 
   return (
     <div
-      className="absolute inset-0 z-50 flex items-end justify-center bg-[#1B1210]/70 backdrop-blur-[2px]"
+      className="absolute inset-0 z-50 flex items-end justify-center bg-[#1B1210]/70 backdrop-blur-[2px] safe-sheet-pt"
       onClick={onClose}
       data-testid="street-events-modal"
     >
       <div
-        className="w-full max-w-[460px] max-h-[85dvh] flex flex-col bg-[#FFF8EB] cartoon-panel rounded-t-3xl border-b-0 overflow-hidden animate-pop-in"
+        className="w-full max-w-[460px] max-h-full flex flex-col bg-[#FFF8EB] cartoon-panel rounded-t-3xl border-b-0 overflow-hidden animate-pop-in safe-sheet-pb"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

@@ -25,7 +25,7 @@ export const LeftDock: React.FC<LeftDockProps> = ({
   const powerLow = !surgeActive && state.power < 40;
 
   return (
-    <div className="absolute left-1.5 top-[66px] z-20 flex flex-col gap-2 pointer-events-auto">
+    <div className="absolute left-1.5 safe-top-dock z-20 flex flex-col gap-2 pointer-events-auto">
       {/* Red Star VIP Guestbook Button */}
       <button
         type="button"

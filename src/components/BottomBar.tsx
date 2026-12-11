@@ -32,7 +32,7 @@ export const BottomBar: React.FC<BottomBarProps> = ({
     state.activeView !== 'power_co' && state.unlockedHotels[state.activeView];
 
   return (
-    <footer className="relative z-30 flex items-center justify-between gap-2 px-2.5 py-2.5 bg-[#FFF8EB] border-t-[3px] border-[#2D1E1A]">
+    <footer className="relative z-30 flex items-center justify-between gap-2 px-2.5 pt-2.5 safe-pb-bar bg-[#FFF8EB] border-t-[3px] border-[#2D1E1A]">
       {/* Property Switcher Controls */}
       <div className="flex items-center gap-1.5 flex-1 min-w-0">
         <button

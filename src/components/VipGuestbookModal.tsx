@@ -34,11 +34,11 @@ export const VipGuestbookModal: React.FC<VipGuestbookModalProps> = ({ state, onC
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-[#1B1210]/70 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#1B1210]/70 backdrop-blur-[2px] safe-sheet-pt"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[460px] max-h-[86vh] flex flex-col bg-[#FFF8EB] cartoon-panel rounded-t-3xl border-b-0 overflow-hidden animate-pop-in"
+        className="w-full max-w-[460px] max-h-full flex flex-col bg-[#FFF8EB] cartoon-panel rounded-t-3xl border-b-0 overflow-hidden animate-pop-in safe-sheet-pb"
         onClick={(e) => e.stopPropagation()}
         data-testid="modal-vip-guestbook"
       >

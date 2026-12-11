@@ -45,7 +45,7 @@ export const BannerQueueBar: React.FC<BannerQueueBarProps> = ({ banner, onAction
   return (
     <div
       data-testid={styleByKind.testId}
-      className={`absolute top-[66px] left-[60px] right-2.5 z-30 flex items-center gap-2 cartoon-border rounded-2xl pl-2.5 pr-1.5 py-1.5 animate-marquee ${styleByKind.bg}`}
+      className={`absolute safe-top-dock left-[60px] right-2.5 z-30 flex items-center gap-2 cartoon-border rounded-2xl pl-2.5 pr-1.5 py-1.5 animate-marquee ${styleByKind.bg}`}
     >
       <button
         type="button"

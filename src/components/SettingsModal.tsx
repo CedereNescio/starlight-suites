@@ -91,10 +91,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <div
-      className="absolute inset-0 z-50 flex items-center justify-center bg-[#1B1210]/70 backdrop-blur-[2px] p-3"
+      className="absolute inset-0 z-50 flex items-center justify-center bg-[#1B1210]/70 backdrop-blur-[2px] px-3 safe-modal-inset"
       data-testid="settings-modal"
     >
-      <div className="relative w-full max-w-[360px] max-h-[88dvh] flex flex-col bg-[#FFF8EB] cartoon-panel rounded-3xl overflow-hidden animate-pop-in">
+      <div className="relative w-full max-w-[360px] max-h-full flex flex-col bg-[#FFF8EB] cartoon-panel rounded-3xl overflow-hidden animate-pop-in">
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 bg-[#FDE68A] border-b-[3px] border-[#2D1E1A]">
           <div>
