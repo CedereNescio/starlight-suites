@@ -1,7 +1,7 @@
 import React from 'react';
 import { PartyPopper, Clock, Sparkles, Star } from 'lucide-react';
 import { CameoId, GameState, HotelId } from '../game/types';
-import { CAMEOS, GUEST_SPRITE_FILES, STREET_EVENTS, assetUrl } from '../game/data';
+import { CAMEOS, STREET_EVENTS, WALKING_GUEST_SPRITE_FILES, assetUrl } from '../game/data';
 import { getActiveStreetEvent } from '../game/store';
 import { useGuestTurnover } from '../game/guestTurnover';
 import { formatCountdown } from './TopHud';
@@ -31,9 +31,9 @@ export const StreetSidewalk: React.FC<StreetSidewalkProps> = ({
       : null;
 
   // Relaxed strolling pedestrians matching the lobby's character scale (58px tall)
-  const hotelOffset = hotelId === 'grand_palace' ? 6 : 0;
+  const hotelOffset = hotelId === 'grand_palace' ? 5 : 0;
   const pickGuest = (idx: number) =>
-    GUEST_SPRITE_FILES[(hotelOffset + idx) % GUEST_SPRITE_FILES.length];
+    WALKING_GUEST_SPRITE_FILES[(hotelOffset + idx) % WALKING_GUEST_SPRITE_FILES.length];
   const pedestrians = [
     { file: pickGuest(0), dir: 'right' as const, delay: '0s', duration: '20s', phase: 0 },
     { file: pickGuest(2), dir: 'left' as const, delay: '-7s', duration: '22s', phase: -0.3 },
@@ -142,7 +142,9 @@ export const StreetSidewalk: React.FC<StreetSidewalkProps> = ({
               className="absolute bottom-[36px] left-1/2 animate-stroll-right"
             >
               <AnimatedCharacter
-                src={assetUrl(GUEST_SPRITE_FILES[eg.spriteIndex % GUEST_SPRITE_FILES.length])}
+                src={assetUrl(
+                  WALKING_GUEST_SPRITE_FILES[eg.spriteIndex % WALKING_GUEST_SPRITE_FILES.length]
+                )}
                 alt="Exiting hotel guest"
                 mode="walk"
                 facing="right"

@@ -888,10 +888,40 @@ export const GUEST_SPRITE_FILES: string[] = [
   'guest-12.png',
 ];
 
+/** Guests with dedicated 4-frame walk-cycle strips (used for strolling sidewalk & room wandering). */
+export const WALKING_GUEST_SPRITE_FILES: string[] = [
+  'guest-1.png',
+  'guest-2.png',
+  'guest-3.png',
+  'guest-4.png',
+  'guest-5.png',
+  'guest-6.png',
+  'guest-7.png',
+  'guest-8.png',
+  'guest-9.png',
+  'guest-10.png',
+];
+
 /** Maps idle character PNG filenames to their 4-frame horizontal walk-cycle strip PNGs. */
 export const WALK_STRIP_MAP: Record<string, string> = {
   'npc-bellhop-sunset.png': 'walk-npc-bellhop-sunset.png',
   'npc-bellhop-palace.png': 'walk-npc-bellhop-palace.png',
+  'cameo-almond.png': 'walk-cameo-almond.png',
+  'cameo-perkup-barista.png': 'walk-cameo-perkup-barista.png',
+  'cameo-perkup-guitar.png': 'walk-cameo-perkup-guitar.png',
+  'cameo-greendale-pal.png': 'walk-cameo-greendale-pal.png',
+  'cameo-bunker-angel.png': 'walk-cameo-bunker-angel.png',
+  'cameo-groovy-pal.png': 'walk-cameo-groovy-pal.png',
+  'guest-1.png': 'walk-guest-1.png',
+  'guest-2.png': 'walk-guest-2.png',
+  'guest-3.png': 'walk-guest-3.png',
+  'guest-4.png': 'walk-guest-4.png',
+  'guest-5.png': 'walk-guest-5.png',
+  'guest-6.png': 'walk-guest-6.png',
+  'guest-7.png': 'walk-guest-7.png',
+  'guest-8.png': 'walk-guest-8.png',
+  'guest-9.png': 'walk-guest-9.png',
+  'guest-10.png': 'walk-guest-10.png',
 };
 
 export function getWalkStripForSrc(src: string): string | null {

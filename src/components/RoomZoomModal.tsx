@@ -1,7 +1,7 @@
 import React from 'react';
 import { ArrowLeft, Star, ArrowUpCircle, Sparkles, DollarSign } from 'lucide-react';
 import { GameState, RoomInstance } from '../game/types';
-import { GUEST_SPRITE_FILES, ROOMS, VIPS, assetUrl, getUpgradeCost } from '../game/data';
+import { ROOMS, VIPS, WALKING_GUEST_SPRITE_FILES, assetUrl, getUpgradeCost } from '../game/data';
 import { getRecruitedCameosForRoom, getRoomRentPayout } from '../game/store';
 import { useGuestTurnover } from '../game/guestTurnover';
 import { AnimatedCharacter } from './AnimatedCharacter';
@@ -19,9 +19,9 @@ function getDeterministicGuestSprites(uid: string, cycleCount: number): [string,
   for (let i = 0; i < uid.length; i++) {
     hash = (hash * 31 + uid.charCodeAt(i)) >>> 0;
   }
-  const idx1 = (hash + cycleCount * 2) % GUEST_SPRITE_FILES.length;
-  const idx2 = (idx1 + 3) % GUEST_SPRITE_FILES.length;
-  return [GUEST_SPRITE_FILES[idx1], GUEST_SPRITE_FILES[idx2]];
+  const idx1 = (hash + cycleCount * 2) % WALKING_GUEST_SPRITE_FILES.length;
+  const idx2 = (idx1 + 3) % WALKING_GUEST_SPRITE_FILES.length;
+  return [WALKING_GUEST_SPRITE_FILES[idx1], WALKING_GUEST_SPRITE_FILES[idx2]];
 }
 
 export const RoomZoomModal: React.FC<RoomZoomModalProps> = ({
