@@ -110,7 +110,7 @@ export const StreetSidewalk: React.FC<StreetSidewalkProps> = ({
         )}
 
         {/* Lobby-Scale Strolling Pedestrians (58px tall, gentle stroll) */}
-        <div className="pointer-events-none absolute inset-0 z-15 overflow-hidden">
+        <div className="pointer-events-none absolute inset-0 z-15 overflow-hidden gpu-layer">
           {pedestrians.map((ped, idx) => (
             <div
               key={`${ped.file}-${idx}`}

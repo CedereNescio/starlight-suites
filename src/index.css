@@ -197,89 +197,105 @@
   scrollbar-width: none;
 }
 
+/* GPU layer isolation so fixed HUD / scrolling never triggers full-tower repaints */
+.gpu-layer {
+  transform: translateZ(0);
+  contain: layout style paint;
+}
+
 @keyframes stroll-right {
   0% {
-    transform: translateX(-48px);
+    transform: translate3d(-48px, 0, 0);
   }
   100% {
-    transform: translateX(420px);
+    transform: translate3d(420px, 0, 0);
   }
 }
 
 @keyframes stroll-left {
   0% {
-    transform: translateX(420px) scaleX(-1);
+    transform: translate3d(420px, 0, 0) scaleX(-1);
   }
   100% {
-    transform: translateX(-48px) scaleX(-1);
+    transform: translate3d(-48px, 0, 0) scaleX(-1);
   }
 }
 
 @keyframes guest-wander-a {
   0%, 100% {
     left: 16%;
-    transform: scaleX(1);
+    transform: translate3d(0, 0, 0) scaleX(1);
   }
   45% {
     left: 64%;
-    transform: scaleX(1);
+    transform: translate3d(0, 0, 0) scaleX(1);
   }
   52% {
     left: 64%;
-    transform: scaleX(-1);
+    transform: translate3d(0, 0, 0) scaleX(-1);
   }
   95% {
     left: 16%;
-    transform: scaleX(-1);
+    transform: translate3d(0, 0, 0) scaleX(-1);
   }
 }
 
 @keyframes guest-wander-b {
   0%, 100% {
     left: 68%;
-    transform: scaleX(-1);
+    transform: translate3d(0, 0, 0) scaleX(-1);
   }
   48% {
     left: 24%;
-    transform: scaleX(-1);
+    transform: translate3d(0, 0, 0) scaleX(-1);
   }
   55% {
     left: 24%;
-    transform: scaleX(1);
+    transform: translate3d(0, 0, 0) scaleX(1);
   }
   95% {
     left: 68%;
-    transform: scaleX(1);
+    transform: translate3d(0, 0, 0) scaleX(1);
   }
 }
 
 .animate-stroll-right {
+  will-change: transform;
+  backface-visibility: hidden;
   animation: stroll-right 14s linear infinite;
 }
 
 .animate-stroll-left {
+  will-change: transform;
+  backface-visibility: hidden;
   animation: stroll-left 16s linear infinite;
 }
 
 .animate-guest-wander-a {
+  will-change: left, transform;
+  backface-visibility: hidden;
   animation: guest-wander-a 11s ease-in-out infinite;
 }
 
 .animate-guest-wander-b {
+  will-change: left, transform;
+  backface-visibility: hidden;
   animation: guest-wander-b 13s ease-in-out infinite;
 }
 
-/* Frame-by-frame 4-frame walk strip animation (zero artificial bounce) */
+/* Pixel-snapped GPU-composited 4-frame walk strip animation (zero artificial bounce) */
 @keyframes walk-strip-4 {
   0% {
-    transform: translateX(0%);
+    transform: translate3d(0%, 0, 0);
   }
   100% {
-    transform: translateX(-100%);
+    transform: translate3d(-100%, 0, 0);
   }
 }
 
 .animate-walk-strip-4 {
+  will-change: transform;
+  backface-visibility: hidden;
   animation: walk-strip-4 0.64s steps(4, end) infinite;
 }
 

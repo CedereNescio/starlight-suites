@@ -14,7 +14,7 @@ interface AnimatedCharacterProps {
   testId?: string;
 }
 
-export const AnimatedCharacter: React.FC<AnimatedCharacterProps> = ({
+const AnimatedCharacterInner: React.FC<AnimatedCharacterProps> = ({
   src,
   alt,
   mode = 'idle',
@@ -33,7 +33,9 @@ export const AnimatedCharacter: React.FC<AnimatedCharacterProps> = ({
         ? 'animate-char-checkout'
         : '';
 
-  const frameWidthPx = Math.round(heightPx * 0.8); // matches 320x400 (4:5) frame ratio
+  // Clean integer pixel dimensions matching 320x400 (4:5) frame aspect ratio (zero sub-pixel jitter)
+  const intHeightPx = Math.round(heightPx);
+  const frameWidthPx = Math.round(intHeightPx * 0.8);
 
   return (
     <div
@@ -43,22 +45,28 @@ export const AnimatedCharacter: React.FC<AnimatedCharacterProps> = ({
       {/* Facing Wrapper */}
       <div
         style={{
-          transform: facing === 'left' ? 'scaleX(-1)' : 'scaleX(1)',
+          transform: facing === 'left' ? 'scaleX(-1) translateZ(0)' : 'scaleX(1) translateZ(0)',
         }}
         className="relative flex flex-col items-center justify-end"
       >
         {walkStripSrc ? (
           <div
-            style={{ width: `${frameWidthPx}px`, height: `${heightPx}px` }}
-            className="overflow-hidden drop-shadow-[0_2px_0_rgba(45,30,26,0.5)]"
+            style={{
+              width: `${frameWidthPx}px`,
+              height: `${intHeightPx}px`,
+              contain: 'strict',
+            }}
+            className="overflow-hidden relative"
           >
             <img
               src={walkStripSrc}
               alt={alt}
+              draggable={false}
               style={{
-                width: `${frameWidthPx * 4}px`,
-                height: `${heightPx}px`,
+                width: '400%',
+                height: `${intHeightPx}px`,
                 maxWidth: 'none',
+                imageRendering: 'auto',
                 animationDelay: `${phaseDelaySec}s`,
               }}
               className="block animate-walk-strip-4"
@@ -68,8 +76,9 @@ export const AnimatedCharacter: React.FC<AnimatedCharacterProps> = ({
           <img
             src={src}
             alt={alt}
-            style={{ height: `${heightPx}px` }}
-            className="w-auto object-contain drop-shadow-[0_2px_0_rgba(45,30,26,0.5)]"
+            draggable={false}
+            style={{ height: `${intHeightPx}px` }}
+            className="w-auto object-contain drop-shadow-[0_2px_0_rgba(45,30,26,0.45)]"
           />
         )}
       </div>
@@ -78,8 +87,8 @@ export const AnimatedCharacter: React.FC<AnimatedCharacterProps> = ({
       <span
         aria-hidden="true"
         style={{
-          width: `${Math.round(heightPx * 0.56)}px`,
-          height: `${Math.max(5, Math.round(heightPx * 0.12))}px`,
+          width: `${Math.round(intHeightPx * 0.56)}px`,
+          height: `${Math.max(5, Math.round(intHeightPx * 0.12))}px`,
         }}
         className={`-mt-1 rounded-full bg-[#2D1E1A]/35 blur-[0.8px] ${
           mode === 'checkout' ? 'opacity-10' : 'opacity-30'
@@ -88,3 +97,5 @@ export const AnimatedCharacter: React.FC<AnimatedCharacterProps> = ({
     </div>
   );
 };
+
+export const AnimatedCharacter = React.memo(AnimatedCharacterInner);

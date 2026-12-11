@@ -36,7 +36,7 @@ export const TopHud: React.FC<TopHudProps> = ({
   const powerOut = !surgeActive && state.power <= 0;
 
   return (
-    <header className="relative z-30 flex items-center justify-between gap-1.5 px-2 safe-pt-hud pb-2 bg-[#FFF8EB]/95 border-b-[3px] border-[#2D1E1A] shadow-[0_3px_0_rgba(45,30,26,0.2)]">
+    <header className="relative z-30 flex items-center justify-between gap-1.5 px-2 safe-pt-hud pb-2 bg-[#FFF8EB] border-b-[3px] border-[#2D1E1A] shadow-[0_3px_0_rgba(45,30,26,0.2)] gpu-layer">
       {/* Cash Counter */}
       <div
         className="flex items-center gap-1 bg-[#DCFCE7] cartoon-border-sm rounded-full px-2 py-1 min-w-[78px]"

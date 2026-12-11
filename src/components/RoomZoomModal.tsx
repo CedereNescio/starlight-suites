@@ -95,7 +95,7 @@ export const RoomZoomModal: React.FC<RoomZoomModalProps> = ({
           />
 
           {/* Layer 2: Walkable Depth Lane (Animated Guests & VIPs behind foreground props) */}
-          <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
+          <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden gpu-layer">
             <div
               key={`zga-${roomTurnover.cycleCount}`}
               className={`absolute bottom-[20px] ${

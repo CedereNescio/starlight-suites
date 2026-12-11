@@ -201,7 +201,7 @@ export const RoomSlotCard: React.FC<RoomSlotCardProps> = ({
 
       {/* Layer 2: 2.5D Walkable Guest Lane (strolling civilian guests + permanent recruited cameos) */}
       {room.state === 'open' && !powerOut && !hasFire && !hasBurglar && (
-        <div className="pointer-events-none absolute inset-0 z-[5] overflow-hidden">
+        <div className="pointer-events-none absolute inset-0 z-[5] overflow-hidden gpu-layer">
           <div
             key={`ga-${roomTurnover.cycleCount}`}
             className={`absolute bottom-[8px] ${
