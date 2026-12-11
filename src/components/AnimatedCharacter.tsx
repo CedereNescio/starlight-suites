@@ -1,4 +1,5 @@
 import React from 'react';
+import { getWalkStripForSrc } from '../game/data';
 
 export type CharacterAnimMode = 'walk' | 'idle' | 'checkin' | 'checkout';
 
@@ -23,24 +24,21 @@ export const AnimatedCharacter: React.FC<AnimatedCharacterProps> = ({
   className = '',
   testId,
 }) => {
-  const animClass =
-    mode === 'walk'
-      ? 'animate-char-waddle'
-      : mode === 'checkin'
-        ? 'animate-char-checkin'
-        : mode === 'checkout'
-          ? 'animate-char-checkout'
-          : 'animate-char-idle';
+  const isMoving = mode === 'walk' || mode === 'checkin' || mode === 'checkout';
+  const walkStripSrc = isMoving ? getWalkStripForSrc(src) : null;
+  const transitionClass =
+    mode === 'checkin'
+      ? 'animate-char-checkin'
+      : mode === 'checkout'
+        ? 'animate-char-checkout'
+        : '';
 
-  const delayStyle =
-    mode === 'walk' || mode === 'idle'
-      ? { animationDelay: `${phaseDelaySec}s` }
-      : undefined;
+  const frameWidthPx = Math.round(heightPx * 0.8); // matches 320x400 (4:5) frame ratio
 
   return (
     <div
       data-testid={testId}
-      className={`relative inline-flex flex-col items-center justify-end pointer-events-none select-none ${className}`}
+      className={`relative inline-flex flex-col items-center justify-end pointer-events-none select-none ${transitionClass} ${className}`}
     >
       {/* Facing Wrapper */}
       <div
@@ -49,24 +47,42 @@ export const AnimatedCharacter: React.FC<AnimatedCharacterProps> = ({
         }}
         className="relative flex flex-col items-center justify-end"
       >
-        <img
-          src={src}
-          alt={alt}
-          style={{ height: `${heightPx}px`, ...delayStyle }}
-          className={`w-auto object-contain drop-shadow-[0_2px_0_rgba(45,30,26,0.5)] ${animClass}`}
-        />
+        {walkStripSrc ? (
+          <div
+            style={{ width: `${frameWidthPx}px`, height: `${heightPx}px` }}
+            className="overflow-hidden drop-shadow-[0_2px_0_rgba(45,30,26,0.5)]"
+          >
+            <img
+              src={walkStripSrc}
+              alt={alt}
+              style={{
+                width: `${frameWidthPx * 4}px`,
+                height: `${heightPx}px`,
+                maxWidth: 'none',
+                animationDelay: `${phaseDelaySec}s`,
+              }}
+              className="block animate-walk-strip-4"
+            />
+          </div>
+        ) : (
+          <img
+            src={src}
+            alt={alt}
+            style={{ height: `${heightPx}px` }}
+            className="w-auto object-contain drop-shadow-[0_2px_0_rgba(45,30,26,0.5)]"
+          />
+        )}
       </div>
 
-      {/* Grounded Contact Shadow (shrinks at walk step peaks) */}
+      {/* Steady Grounded Contact Shadow */}
       <span
         aria-hidden="true"
         style={{
           width: `${Math.round(heightPx * 0.56)}px`,
           height: `${Math.max(5, Math.round(heightPx * 0.12))}px`,
-          ...delayStyle,
         }}
         className={`-mt-1 rounded-full bg-[#2D1E1A]/35 blur-[0.8px] ${
-          mode === 'walk' ? 'animate-shadow-step' : mode === 'checkout' ? 'opacity-10' : 'opacity-30'
+          mode === 'checkout' ? 'opacity-10' : 'opacity-30'
         }`}
       />
     </div>

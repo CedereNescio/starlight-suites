@@ -161,91 +161,57 @@
 
 @keyframes stroll-right {
   0% {
-    transform: translateX(-48px) translateY(0px);
-  }
-  25% {
-    transform: translateX(85px) translateY(-3px);
-  }
-  50% {
-    transform: translateX(210px) translateY(0px);
-  }
-  75% {
-    transform: translateX(320px) translateY(-3px);
+    transform: translateX(-48px);
   }
   100% {
-    transform: translateX(420px) translateY(0px);
+    transform: translateX(420px);
   }
 }
 
 @keyframes stroll-left {
   0% {
-    transform: translateX(420px) scaleX(-1) translateY(0px);
-  }
-  25% {
-    transform: translateX(300px) scaleX(-1) translateY(-3px);
-  }
-  50% {
-    transform: translateX(180px) scaleX(-1) translateY(0px);
-  }
-  75% {
-    transform: translateX(60px) scaleX(-1) translateY(-3px);
+    transform: translateX(420px) scaleX(-1);
   }
   100% {
-    transform: translateX(-48px) scaleX(-1) translateY(0px);
+    transform: translateX(-48px) scaleX(-1);
   }
 }
 
 @keyframes guest-wander-a {
   0%, 100% {
     left: 16%;
-    transform: scaleX(1) translateY(0px);
-  }
-  22% {
-    left: 44%;
-    transform: scaleX(1) translateY(-3px);
+    transform: scaleX(1);
   }
   45% {
     left: 64%;
-    transform: scaleX(1) translateY(0px);
+    transform: scaleX(1);
   }
   52% {
     left: 64%;
-    transform: scaleX(-1) translateY(0px);
-  }
-  78% {
-    left: 34%;
-    transform: scaleX(-1) translateY(-3px);
+    transform: scaleX(-1);
   }
   95% {
     left: 16%;
-    transform: scaleX(-1) translateY(0px);
+    transform: scaleX(-1);
   }
 }
 
 @keyframes guest-wander-b {
   0%, 100% {
     left: 68%;
-    transform: scaleX(-1) translateY(0px);
-  }
-  28% {
-    left: 40%;
-    transform: scaleX(-1) translateY(-3px);
+    transform: scaleX(-1);
   }
   48% {
     left: 24%;
-    transform: scaleX(-1) translateY(0px);
+    transform: scaleX(-1);
   }
   55% {
     left: 24%;
-    transform: scaleX(1) translateY(0px);
-  }
-  80% {
-    left: 52%;
-    transform: scaleX(1) translateY(-3px);
+    transform: scaleX(1);
   }
   95% {
     left: 68%;
-    transform: scaleX(1) translateY(0px);
+    transform: scaleX(1);
   }
 }
 
@@ -265,94 +231,50 @@
   animation: guest-wander-b 13s ease-in-out infinite;
 }
 
-/* Procedural Character Animations (<AnimatedCharacter />) */
-@keyframes char-waddle {
-  0%, 100% {
-    transform: translateY(0px) rotate(-1.8deg) scale(1.01, 0.99);
+/* Frame-by-frame 4-frame walk strip animation (zero artificial bounce) */
+@keyframes walk-strip-4 {
+  0% {
+    transform: translateX(0%);
   }
-  25% {
-    transform: translateY(-2.5px) rotate(0deg) scale(0.99, 1.015);
-  }
-  50% {
-    transform: translateY(0px) rotate(1.8deg) scale(1.01, 0.99);
-  }
-  75% {
-    transform: translateY(-2.5px) rotate(0deg) scale(0.99, 1.015);
+  100% {
+    transform: translateX(-100%);
   }
 }
 
-@keyframes shadow-step {
-  0%, 50%, 100% {
-    transform: scale(1, 1);
-    opacity: 0.3;
-  }
-  25%, 75% {
-    transform: scale(0.88, 0.92);
-    opacity: 0.22;
-  }
+.animate-walk-strip-4 {
+  animation: walk-strip-4 0.64s steps(4, end) infinite;
 }
 
-@keyframes char-idle-breathe {
-  0%, 100% {
-    transform: scale(1, 1);
-  }
-  50% {
-    transform: scale(0.995, 1.025);
-  }
-}
-
-@keyframes char-checkin-hop {
+@keyframes char-checkin-fade {
   0% {
     opacity: 0;
-    transform: translateY(6px) scale(0.85);
-  }
-  50% {
-    opacity: 1;
-    transform: translateY(-5px) scale(0.98, 1.04);
+    transform: translateY(4px);
   }
   100% {
     opacity: 1;
-    transform: translateY(0px) scale(1, 1);
+    transform: translateY(0px);
   }
 }
 
 @keyframes char-checkout-exit {
   0% {
     opacity: 1;
-    transform: translateX(0px) translateY(0px) scale(1);
-  }
-  45% {
-    opacity: 0.85;
-    transform: translateX(16px) translateY(-2px) scale(0.96);
+    transform: translateX(0px);
   }
   100% {
     opacity: 0;
-    transform: translateX(36px) translateY(1px) scale(0.86);
+    transform: translateX(34px);
   }
-}
-
-.animate-char-waddle {
-  transform-origin: bottom center;
-  animation: char-waddle 1.05s ease-in-out infinite;
-}
-
-.animate-shadow-step {
-  animation: shadow-step 1.05s ease-in-out infinite;
-}
-
-.animate-char-idle {
-  transform-origin: bottom center;
-  animation: char-idle-breathe 2.6s ease-in-out infinite;
 }
 
 .animate-char-checkin {
   transform-origin: bottom center;
-  animation: char-checkin-hop 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: char-checkin-fade 0.55s ease-out forwards;
 }
 
 .animate-char-checkout {
   transform-origin: bottom center;
-  animation: char-checkout-exit 0.95s ease-in forwards;
+  animation: char-checkout-exit 0.9s ease-in forwards;
 }
 
 

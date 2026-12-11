@@ -309,12 +309,12 @@ export const HotelTower: React.FC<HotelTowerProps> = ({
                 className="absolute inset-0 w-full h-full object-cover"
               />
 
-              {/* Hotel-Matched Cartoon Bellhop by Reception Desk */}
-              <div className="pointer-events-none absolute left-[18%] bottom-[16px] z-10">
+              {/* Hotel-Matched Cartoon Bellhop Patrolling Lobby */}
+              <div className="pointer-events-none absolute bottom-[16px] z-10 animate-guest-wander-a">
                 <AnimatedCharacter
                   src={assetUrl(hotel.bellhopAssetFile)}
                   alt={`${hotel.shortName} Bellhop`}
-                  mode="idle"
+                  mode="walk"
                   heightPx={62}
                   testId="lobby-bellhop"
                 />

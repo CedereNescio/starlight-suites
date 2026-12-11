@@ -888,6 +888,19 @@ export const GUEST_SPRITE_FILES: string[] = [
   'guest-12.png',
 ];
 
+/** Maps idle character PNG filenames to their 4-frame horizontal walk-cycle strip PNGs. */
+export const WALK_STRIP_MAP: Record<string, string> = {
+  'npc-bellhop-sunset.png': 'walk-npc-bellhop-sunset.png',
+  'npc-bellhop-palace.png': 'walk-npc-bellhop-palace.png',
+};
+
+export function getWalkStripForSrc(src: string): string | null {
+  const idx = src.lastIndexOf('/');
+  const filename = idx >= 0 ? src.slice(idx + 1) : src;
+  const walkFile = WALK_STRIP_MAP[filename];
+  return walkFile ? assetUrl(walkFile) : null;
+}
+
 export const STREET_EVENTS: Record<StreetEventId, StreetEventDefinition> = {
   food_truck: {
     id: 'food_truck',
