@@ -222,40 +222,48 @@
 }
 
 @keyframes guest-wander-a {
-  0%, 100% {
+  0% {
     left: 16%;
     transform: translate3d(0, 0, 0) scaleX(1);
   }
-  45% {
+  49.99% {
     left: 64%;
     transform: translate3d(0, 0, 0) scaleX(1);
   }
-  52% {
+  50% {
     left: 64%;
     transform: translate3d(0, 0, 0) scaleX(-1);
   }
-  95% {
+  99.99% {
     left: 16%;
     transform: translate3d(0, 0, 0) scaleX(-1);
+  }
+  100% {
+    left: 16%;
+    transform: translate3d(0, 0, 0) scaleX(1);
   }
 }
 
 @keyframes guest-wander-b {
-  0%, 100% {
+  0% {
     left: 68%;
     transform: translate3d(0, 0, 0) scaleX(-1);
   }
-  48% {
+  49.99% {
     left: 24%;
     transform: translate3d(0, 0, 0) scaleX(-1);
   }
-  55% {
+  50% {
     left: 24%;
     transform: translate3d(0, 0, 0) scaleX(1);
   }
-  95% {
+  99.99% {
     left: 68%;
     transform: translate3d(0, 0, 0) scaleX(1);
+  }
+  100% {
+    left: 68%;
+    transform: translate3d(0, 0, 0) scaleX(-1);
   }
 }
 

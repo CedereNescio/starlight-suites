@@ -121,7 +121,7 @@ export const RoomZoomModal: React.FC<RoomZoomModalProps> = ({
                   src={assetUrl(guestB)}
                   alt="Hotel guest"
                   mode={guestAnimMode}
-                  facing="left"
+                  facing="right"
                   heightPx={86}
                   phaseDelaySec={-0.35}
                 />
@@ -151,7 +151,7 @@ export const RoomZoomModal: React.FC<RoomZoomModalProps> = ({
                   src={assetUrl(cameo.assetFile)}
                   alt={cameo.name}
                   mode="walk"
-                  facing={idx % 2 === 0 ? 'right' : 'left'}
+                  facing="right"
                   heightPx={cameo.isPet ? 84 : 94}
                   phaseDelaySec={-0.2 * idx}
                 />

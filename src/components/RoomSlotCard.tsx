@@ -227,7 +227,7 @@ export const RoomSlotCard: React.FC<RoomSlotCardProps> = ({
                 src={assetUrl(guestFileB)}
                 alt=""
                 mode={guestAnimMode}
-                facing="left"
+                facing="right"
                 heightPx={48}
                 phaseDelaySec={-0.35}
               />
@@ -247,7 +247,7 @@ export const RoomSlotCard: React.FC<RoomSlotCardProps> = ({
                 src={assetUrl(cameo.assetFile)}
                 alt={cameo.name}
                 mode="walk"
-                facing={idx % 2 === 0 ? 'right' : 'left'}
+                facing="right"
                 heightPx={cameo.isPet ? 46 : 52}
                 phaseDelaySec={-0.25 * idx}
               />
