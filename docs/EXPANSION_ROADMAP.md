@@ -110,6 +110,24 @@ Add all 13 to the VIP Magnet system, Wishlist rules, and Guestbook (expanding Gu
 
 ---
 
+## Release v1.3.2 — True Frame-by-Frame Walk Cycles, Bounce Removal & Sticky-Fingers Sal Upgrade (PLANNED / WAIT FOR APPROVAL)
+
+### 1. Sticky-Fingers Sal Art Upgrade
+- Regenerate `public/assets/npc-burglar.png` with Nano Banana 3 referenced to `art-bible.png` so Sticky-Fingers Sal matches the unified v1.3.1 illustrated cast.
+
+### 2. Compact 4-Frame Walk-Cycle Loops (No Artificial Bounce)
+- Keep all existing 3/4 character sprites as clean **idle poses** when characters are standing still or paused.
+- VIPs do **not** need walk cycles (they remain on their crisp 3/4 idle sprites).
+- Generate compact **4-frame walk-cycle loops** (passing both `art-bible.png` and each character's exact existing PNG as references so designs stay identical) for walking characters only:
+  - 12 Civilian Guests (`guest-1` through `guest-12`)
+  - 2 Lobby Bellhops (`npc-bellhop-sunset`, `npc-bellhop-palace`)
+  - 6 Sidewalk Cameos (`cameo-almond`, `cameo-perkup-barista`, `cameo-perkup-guitar`, `cameo-greendale-pal`, `cameo-bunker-angel`, `cameo-groovy-pal`)
+- Upgrade `<AnimatedCharacter />` to:
+  - **Remove the artificial bounce** animation completely.
+  - Cycle smoothly through the 4 walk frames when moving (`walk`, `checkin`, `checkout`) and switch cleanly back to the 3/4 idle PNG when stationary.
+
+---
+
 ## Release v1.4 — Mega Hotels (4-Wide), 2-Tall Attractions, Room Combos & Gold Cosmetics (WAIT FOR APPROVAL)
 
 ### 1. New Unlockable Hotels with Varied Width Orientations
