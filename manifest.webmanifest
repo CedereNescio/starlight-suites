@@ -1,0 +1,11 @@
+{
+  "name": "Starlight Suites",
+  "short_name": "Starlight",
+  "description": "Portrait 2D hotel tycoon and celebrity-collector web game.",
+  "start_url": "/starlight-suites/",
+  "scope": "/starlight-suites/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#2D1E1A",
+  "theme_color": "#2D1E1A"
+}
