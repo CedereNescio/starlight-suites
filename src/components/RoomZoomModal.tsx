@@ -1,10 +1,18 @@
 import React from 'react';
 import { ArrowLeft, Star, ArrowUpCircle, Sparkles, DollarSign } from 'lucide-react';
 import { GameState, RoomInstance } from '../game/types';
-import { ROOMS, VIPS, WALKING_GUEST_SPRITE_FILES, assetUrl, getUpgradeCost } from '../game/data';
+import {
+  ROOMS,
+  VIPS,
+  WALKING_GUEST_SPRITE_FILES,
+  assetUrl,
+  getUpgradeCost,
+  getVipActiveAssetFile,
+} from '../game/data';
 import { getRecruitedCameosForRoom, getRoomRentPayout } from '../game/store';
 import { useGuestTurnover } from '../game/guestTurnover';
 import { AnimatedCharacter } from './AnimatedCharacter';
+import { RoomDecorOverlay } from './RoomDecorOverlay';
 
 interface RoomZoomModalProps {
   state: GameState;
@@ -41,6 +49,9 @@ export const RoomZoomModal: React.FC<RoomZoomModalProps> = ({
     state.goldBars >= upgradeCost.goldBars;
   const hasVip = state.activeVip?.roomUid === room.uid;
   const vipDef = hasVip && state.activeVip ? VIPS[state.activeVip.vipId] : null;
+  const vipAssetFile = vipDef
+    ? getVipActiveAssetFile(vipDef.id, state.equippedVipAlts)
+    : null;
   const turnover = useGuestTurnover();
   const roomTurnover = turnover.rooms[room.uid] ?? { phase: 'in_room', cycleCount: 0 };
   const [guestA, guestB] = getDeterministicGuestSprites(room.uid, roomTurnover.cycleCount);
@@ -110,7 +121,7 @@ export const RoomZoomModal: React.FC<RoomZoomModalProps> = ({
                 phaseDelaySec={-0.1}
               />
             </div>
-            {def.kind === 'attraction' && (
+            {(def.width === 2 || def.height === 2) && (
               <div
                 key={`zgb-${roomTurnover.cycleCount}`}
                 className={`absolute bottom-[18px] ${
@@ -127,10 +138,10 @@ export const RoomZoomModal: React.FC<RoomZoomModalProps> = ({
                 />
               </div>
             )}
-            {vipDef && (
+            {vipDef && vipAssetFile && (
               <div className="absolute bottom-[18px] left-1/2 -translate-x-1/2">
                 <AnimatedCharacter
-                  src={assetUrl(vipDef.assetFile)}
+                  src={assetUrl(vipAssetFile)}
                   alt={vipDef.name}
                   mode="idle"
                   heightPx={108}
@@ -167,6 +178,9 @@ export const RoomZoomModal: React.FC<RoomZoomModalProps> = ({
             data-testid="room-zoom-fg-layer"
             className="pointer-events-none absolute inset-x-0 bottom-0 z-20 w-full h-[78px] object-cover object-bottom"
           />
+
+          {/* Layer 4: Room Decor Trim Overlay */}
+          <RoomDecorOverlay decor={room.decor} zoom />
 
           {/* Floor & Room Title Pill */}
           <div className="absolute top-2.5 left-2.5 z-30 bg-[#FFF8EB]/95 border-2 border-[#2D1E1A] rounded-xl px-2.5 py-1 shadow-sm">

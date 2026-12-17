@@ -10,6 +10,7 @@ import { AnimatedCharacter } from './AnimatedCharacter';
 interface StreetSidewalkProps {
   state: GameState;
   hotelId: HotelId;
+  fullWidth?: boolean;
   onOpenStreetEvents: () => void;
   onRecruitCameo?: (cameoId: CameoId, e: React.MouseEvent) => void;
 }
@@ -17,6 +18,7 @@ interface StreetSidewalkProps {
 export const StreetSidewalk: React.FC<StreetSidewalkProps> = ({
   state,
   hotelId,
+  fullWidth = false,
   onOpenStreetEvents,
   onRecruitCameo,
 }) => {
@@ -31,7 +33,13 @@ export const StreetSidewalk: React.FC<StreetSidewalkProps> = ({
       : null;
 
   // Relaxed strolling pedestrians matching the lobby's character scale (58px tall)
-  const hotelOffset = hotelId === 'grand_palace' ? 5 : 0;
+  const hotelOffsetMap: Record<HotelId, number> = {
+    sunset_inn: 0,
+    grand_palace: 3,
+    boardwalk_pier: 6,
+    mega_resort: 9,
+  };
+  const hotelOffset = hotelOffsetMap[hotelId] ?? 0;
   const pickGuest = (idx: number) =>
     WALKING_GUEST_SPRITE_FILES[(hotelOffset + idx) % WALKING_GUEST_SPRITE_FILES.length];
   const pedestrians = [
@@ -49,7 +57,9 @@ export const StreetSidewalk: React.FC<StreetSidewalkProps> = ({
 
   return (
     <div
-      className="relative z-20 -mt-4 w-full max-w-[382px] pointer-events-none"
+      className={`relative z-20 -mt-4 w-full pointer-events-none ${
+        fullWidth ? '' : 'max-w-[382px]'
+      }`}
       data-testid="street-sidewalk"
     >
       {/* Full Lobby-Scale Orthographic Sidewalk & Street Foreground */}

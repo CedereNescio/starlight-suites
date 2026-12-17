@@ -11,11 +11,18 @@ import {
   Flame,
 } from 'lucide-react';
 import { GameState, RoomInstance } from '../game/types';
-import { ROOMS, VIPS, WALKING_GUEST_SPRITE_FILES, assetUrl } from '../game/data';
+import {
+  ROOMS,
+  VIPS,
+  WALKING_GUEST_SPRITE_FILES,
+  assetUrl,
+  getVipActiveAssetFile,
+} from '../game/data';
 import { ART_ASSETS_READY } from '../game/artConfig';
 import { getRecruitedCameosForRoom, getRoomRentPayout, isPowerSurgeActive } from '../game/store';
 import { useGuestTurnover } from '../game/guestTurnover';
 import { AnimatedCharacter } from './AnimatedCharacter';
+import { RoomDecorOverlay } from './RoomDecorOverlay';
 
 function pickRoomGuestFile(uid: string, cycleCount: number, offset = 0): string {
   let hash = 0;
@@ -31,11 +38,11 @@ interface RoomSlotCardProps {
   state: GameState;
   room: RoomInstance | null;
   floorIndex: number;
-  slotIndex: 0 | 1;
-  isFullWidth?: boolean;
+  slotIndex: number;
+  gridStyle?: React.CSSProperties;
   moveModeActive: boolean;
   canPlaceHere: boolean;
-  onTapEmpty: (floorIndex: number, slotIndex: 0 | 1) => void;
+  onTapEmpty: (floorIndex: number, slotIndex: number) => void;
   onAdvanceRoom: (room: RoomInstance, e: React.MouseEvent) => void;
   onCollectRent: (room: RoomInstance, e: React.MouseEvent) => void;
   onInspectRoom: (room: RoomInstance) => void;
@@ -50,7 +57,7 @@ export const RoomSlotCard: React.FC<RoomSlotCardProps> = ({
   room,
   floorIndex,
   slotIndex,
-  isFullWidth = false,
+  gridStyle,
   moveModeActive,
   canPlaceHere,
   onTapEmpty,
@@ -73,9 +80,8 @@ export const RoomSlotCard: React.FC<RoomSlotCardProps> = ({
         onClick={() => onTapEmpty(floorIndex, slotIndex)}
         disabled={moveModeActive && !canPlaceHere}
         data-testid={`empty-slot-${floorIndex}-${slotIndex}`}
-        className={`relative flex flex-col items-center justify-center h-[112px] rounded-xl border-[3px] border-dashed transition-all cursor-pointer ${
-          isFullWidth ? 'col-span-2' : ''
-        } ${
+        style={gridStyle}
+        className={`relative flex flex-col items-center justify-center h-full min-h-[112px] rounded-xl border-[3px] border-dashed transition-all cursor-pointer ${
           moveModeActive && canPlaceHere
             ? 'bg-[#BBF7D0]/90 border-[#15803D] animate-pulse'
             : 'bg-[#FFF8EB]/75 border-[#2D1E1A]/45 hover:bg-[#FFF8EB]/95 hover:border-[#2D1E1A]'
@@ -96,10 +102,15 @@ export const RoomSlotCard: React.FC<RoomSlotCardProps> = ({
   }
 
   const def = ROOMS[room.roomId];
+  const isTall = def.height === 2;
+  const isWide = def.width === 2;
   const powerOut = !isPowerSurgeActive(state) && state.power <= 0;
   const payout = getRoomRentPayout(state, room);
   const hasVip = state.activeVip?.roomUid === room.uid;
   const vipDef = hasVip && state.activeVip ? VIPS[state.activeVip.vipId] : null;
+  const vipAssetFile = vipDef
+    ? getVipActiveAssetFile(vipDef.id, state.equippedVipAlts)
+    : null;
   const hasBurglar = state.activeBurglar?.roomUid === room.uid;
   const fireTaps = room.fireTapsRemaining ?? 0;
   const hasFire = fireTaps > 0;
@@ -165,10 +176,8 @@ export const RoomSlotCard: React.FC<RoomSlotCardProps> = ({
       data-testid={`room-card-${room.roomId}-${room.floorIndex}-${room.slotIndex}`}
       data-guest-cycle={roomTurnover.cycleCount}
       data-guest-phase={roomTurnover.phase}
-      style={{ backgroundColor: def.accentBg }}
-      className={`relative h-[112px] rounded-xl cartoon-border overflow-hidden select-none cursor-pointer transition-transform active:scale-[0.98] ${
-        def.kind === 'attraction' ? 'col-span-2' : ''
-      }`}
+      style={{ backgroundColor: def.accentBg, ...gridStyle }}
+      className="relative h-full min-h-[112px] rounded-xl cartoon-border overflow-hidden select-none cursor-pointer transition-transform active:scale-[0.98]"
     >
       {/* Layer 1: Room Art Backdrop */}
       {ART_ASSETS_READY && !imgFailed ? (
@@ -212,11 +221,11 @@ export const RoomSlotCard: React.FC<RoomSlotCardProps> = ({
               src={assetUrl(guestFileA)}
               alt=""
               mode={guestAnimMode}
-              heightPx={50}
+              heightPx={isTall ? 56 : 50}
               phaseDelaySec={-0.15}
             />
           </div>
-          {def.kind === 'attraction' && (
+          {(isWide || isTall) && (
             <div
               key={`gb-${roomTurnover.cycleCount}`}
               className={`absolute bottom-[8px] ${
@@ -228,7 +237,7 @@ export const RoomSlotCard: React.FC<RoomSlotCardProps> = ({
                 alt=""
                 mode={guestAnimMode}
                 facing="right"
-                heightPx={48}
+                heightPx={isTall ? 52 : 48}
                 phaseDelaySec={-0.35}
               />
             </div>
@@ -262,15 +271,18 @@ export const RoomSlotCard: React.FC<RoomSlotCardProps> = ({
           src={assetUrl(def.foregroundAssetFile)}
           alt=""
           aria-hidden="true"
-          className={`pointer-events-none absolute inset-x-0 bottom-0 z-[8] w-full h-[40px] object-cover object-bottom ${
-            powerOut ? 'brightness-50' : ''
-          }`}
+          className={`pointer-events-none absolute inset-x-0 bottom-0 z-[8] w-full ${
+            isTall ? 'h-[48px]' : 'h-[40px]'
+          } object-cover object-bottom ${powerOut ? 'brightness-50' : ''}`}
         />
       )}
 
+      {/* Layer 4: Gold Room Customization Visual Trim & Lighting */}
+      {room.state === 'open' && !powerOut && <RoomDecorOverlay decor={room.decor} />}
+
       {/* Power Out Dimmer */}
       {powerOut && room.state === 'open' && (
-        <div className="absolute inset-0 bg-[#1B1210]/45 pointer-events-none flex items-center justify-center">
+        <div className="absolute inset-0 z-10 bg-[#1B1210]/45 pointer-events-none flex items-center justify-center">
           <span className="bg-[#EF4444] text-white text-[10px] font-black px-2 py-0.5 rounded-full border-2 border-[#2D1E1A]">
             NO POWER
           </span>
@@ -279,12 +291,18 @@ export const RoomSlotCard: React.FC<RoomSlotCardProps> = ({
 
       {/* Top Row: Room Name & Stars */}
       <div className="relative z-10 flex items-center justify-between gap-1 px-1.5 pt-1">
-        <span className="bg-[#FFF8EB]/95 border-2 border-[#2D1E1A] rounded-md px-1.5 py-0.5 font-display font-bold text-[9.5px] text-[#2D1E1A] leading-none truncate max-w-[78%]">
-          {def.shortName}
+        <span
+          className={`border-2 border-[#2D1E1A] rounded-md px-1.5 py-0.5 font-display font-bold text-[9.5px] leading-none truncate max-w-[74%] ${
+            def.isCombo
+              ? 'bg-gradient-to-r from-[#FEF08A] to-[#FBBF24] text-[#2D1E1A]'
+              : 'bg-[#FFF8EB]/95 text-[#2D1E1A]'
+          }`}
+        >
+          {def.isCombo ? `✨ ${def.shortName}` : def.shortName}
         </span>
 
         {room.state === 'open' && (
-          <div className="flex items-center gap-0.5 bg-[#2D1E1A]/90 rounded-md px-1 py-0.5">
+          <div className="flex items-center gap-0.5 bg-[#2D1E1A]/90 rounded-md px-1 py-0.5 shrink-0">
             {Array.from({ length: room.star }).map((_, i) => (
               <Star key={i} className="w-2.5 h-2.5 fill-[#FACC15] text-[#FACC15]" />
             ))}
@@ -384,7 +402,7 @@ export const RoomSlotCard: React.FC<RoomSlotCardProps> = ({
                   strokeLinecap="round"
                 />
               </svg>
-              <span className="absolute font-display font-bold text-[9px] text-[#2D1E1A]">
+              <span className="absolute font-display font-bold text-[8.5px] text-[#2D1E1A]">
                 ${payout}
               </span>
             </div>
@@ -408,8 +426,8 @@ export const RoomSlotCard: React.FC<RoomSlotCardProps> = ({
         </div>
       )}
 
-      {/* VIP Inside Room (persists until tapped, unaffected by normal guest turnover) */}
-      {vipDef && (
+      {/* VIP Inside Room (persists until tapped, renders Deluxe Outfit if equipped!) */}
+      {vipDef && vipAssetFile && (
         <div
           className="absolute inset-0 z-20 flex items-end justify-center pb-1 bg-[#FDE047]/20"
           data-testid={`vip-in-room-${vipDef.id}`}
@@ -417,10 +435,10 @@ export const RoomSlotCard: React.FC<RoomSlotCardProps> = ({
           <div className="relative flex flex-col items-center">
             {ART_ASSETS_READY ? (
               <AnimatedCharacter
-                src={assetUrl(vipDef.assetFile)}
+                src={assetUrl(vipAssetFile)}
                 alt={vipDef.name}
                 mode="idle"
-                heightPx={78}
+                heightPx={isTall ? 92 : 78}
               />
             ) : (
               <div

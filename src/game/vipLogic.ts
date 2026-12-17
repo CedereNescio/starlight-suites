@@ -1,6 +1,12 @@
 import { ROOMS, VIP_LIST, VIPS } from './data';
 import { getOpenRooms, getUniqueOpenRoomTypes } from './store';
-import { GameState, RoomInstance, VipDefinition, VipId } from './types';
+import { GameState, RoomId, RoomInstance, VipDefinition, VipId } from './types';
+
+function roomSatisfiesId(room: RoomInstance, targetId: RoomId): boolean {
+  if (room.roomId === targetId) return true;
+  const def = ROOMS[room.roomId];
+  return Boolean(def?.sourceRoomIds?.includes(targetId));
+}
 
 export function isVipEligible(state: GameState, vipId: VipId): boolean {
   const vip = VIPS[vipId];
@@ -13,13 +19,14 @@ export function isVipEligible(state: GameState, vipId: VipId): boolean {
 
   if (vip.requirements.roomIds) {
     for (const reqRoomId of vip.requirements.roomIds) {
-      if (!uniqueTypes.has(reqRoomId)) return false;
+      const hasRoom = openRooms.some((r) => roomSatisfiesId(r, reqRoomId));
+      if (!hasRoom) return false;
     }
   }
 
   if (vip.requirements.minRoomStar) {
     const { roomId, star } = vip.requirements.minRoomStar;
-    const hasStarRoom = openRooms.some((r) => r.roomId === roomId && r.star >= star);
+    const hasStarRoom = openRooms.some((r) => roomSatisfiesId(r, roomId) && r.star >= star);
     if (!hasStarRoom) return false;
   }
 
@@ -52,9 +59,8 @@ export function pickWeightedVipAndRoom(
   const discoveredSet = new Set(state.discoveredVips);
   const weighted: Array<{ vip: VipDefinition; weight: number }> = eligible.map((vip) => {
     const isUndiscovered = !discoveredSet.has(vip.id);
-    // Undiscovered VIPs weighted 3x higher; star upgrades on favorite rooms add extra pull
     const starBonus = openRooms
-      .filter((r) => vip.favoriteRoomIds.includes(r.roomId))
+      .filter((r) => vip.favoriteRoomIds.some((fav) => roomSatisfiesId(r, fav)))
       .reduce((acc, r) => acc + (r.star - 1) * 0.5, 0);
     return {
       vip,
@@ -74,7 +80,9 @@ export function pickWeightedVipAndRoom(
   }
 
   const favRooms = openRooms.filter(
-    (r) => chosen.favoriteRoomIds.includes(r.roomId) && state.activeBurglar?.roomUid !== r.uid
+    (r) =>
+      chosen.favoriteRoomIds.some((fav) => roomSatisfiesId(r, fav)) &&
+      state.activeBurglar?.roomUid !== r.uid
   );
   const candidateRooms = favRooms.length > 0 ? favRooms : openRooms;
   const targetRoom = candidateRooms[Math.floor(Math.random() * candidateRooms.length)];

@@ -1,5 +1,5 @@
-export type PropertyId = 'power_co' | 'sunset_inn' | 'grand_palace';
-export type HotelId = 'sunset_inn' | 'grand_palace';
+export type HotelId = 'sunset_inn' | 'grand_palace' | 'boardwalk_pier' | 'mega_resort';
+export type PropertyId = 'power_co' | HotelId;
 
 export type VibeTag =
   | 'Classic'
@@ -18,7 +18,18 @@ export type VibeTag =
   | 'SciFi'
   | 'Fantasy';
 
-export type RoomKind = 'suite' | 'attraction';
+export type RoomKind = 'suite' | 'brand' | 'attraction' | 'combo';
+
+export type RoomDecorId = 'classic' | 'fairy_lights' | 'neon_trim' | 'royal_velvet';
+
+export interface RoomDecorDefinition {
+  id: RoomDecorId;
+  name: string;
+  description: string;
+  costGold: number;
+  rentBonusPct: number;
+  previewGradient: string;
+}
 
 export type RoomId =
   | 'classic'
@@ -37,7 +48,26 @@ export type RoomId =
   | 'vault_shelter'
   | 'outlaw_camp'
   | 'mustang_canyon'
-  | 'dragonborn_hall';
+  | 'dragonborn_hall'
+  // v1.4 2-Floor-Tall Vertical Attractions
+  | 'trampoline_park'
+  | 'mega_aquarium'
+  | 'grand_theater'
+  // v1.4 Parody Brand Venues
+  | 'bucks_roastery'
+  | 'bricktopia_shop'
+  | 'wacdonalds_bar'
+  | 'ikeyuh_lounge'
+  // v1.4 Merged Combo Venues
+  | 'combo_bistro'
+  | 'combo_cat_bakery'
+  | 'combo_rock_lanes'
+  | 'combo_frontier_saloon';
+
+export interface ComboRecipe {
+  resultRoomId: RoomId;
+  ingredients: [RoomId, RoomId];
+}
 
 export type VipId =
   | 'pedro'
@@ -95,6 +125,8 @@ export interface RoomDefinition {
   name: string;
   shortName: string;
   kind: RoomKind;
+  width: 1 | 2;
+  height: 1 | 2;
   description: string;
   tags: VibeTag[];
   cost: number;
@@ -107,13 +139,18 @@ export interface RoomDefinition {
   emoji: string;
   assetFile: string;
   foregroundAssetFile: string;
+  isCombo?: boolean;
+  sourceRoomIds?: [RoomId, RoomId];
+  preservedCameos?: CameoId[];
 }
 
 export interface HotelDefinition {
   id: HotelId;
   name: string;
   shortName: string;
+  columns: 2 | 3 | 4;
   floors: number;
+  maxExtraFloors: number;
   unlockCost: number;
   unlockVipsRequired: number;
   skyGradient: string;
@@ -121,6 +158,7 @@ export interface HotelDefinition {
   assetFile: string;
   lobbyAssetFile: string;
   bellhopAssetFile: string;
+  tagline: string;
 }
 
 export interface VipRequirement {
@@ -143,6 +181,8 @@ export interface VipDefinition {
   accentColor: string;
   emoji: string;
   assetFile: string;
+  altAssetFile?: string;
+  altOutfitName?: string;
 }
 
 export type RoomState =
@@ -157,13 +197,15 @@ export interface RoomInstance {
   uid: string;
   roomId: RoomId;
   hotelId: HotelId;
-  floorIndex: number; // 0 = bottom buildable floor
-  slotIndex: 0 | 1; // 0 = left (or full-width attraction), 1 = right
+  floorIndex: number; // 0 = bottom buildable floor (bottom-most occupied floor for height=2)
+  slotIndex: number; // 0 .. columns-1 (left-most occupied column for width=2)
   star: 1 | 2 | 3;
   state: RoomState;
   progress: number; // 0..1 for building, painting, or rent cycle
   rentReady: boolean;
   fireTapsRemaining?: number; // > 0 when room has a Chance Card fire
+  decor?: RoomDecorId; // active equipped Gold cosmetic trim
+  unlockedDecors?: RoomDecorId[]; // unlocked Gold cosmetic trims on this room
 }
 
 export interface ActiveVipVisit {
@@ -261,6 +303,9 @@ export interface GameState {
   rooms: RoomInstance[];
   discoveredVips: VipId[];
   unseenVipIds: VipId[];
+  unlockedVipAlts: VipId[];
+  equippedVipAlts: VipId[];
+  discoveredCombos: RoomId[];
   recruitedCameos: CameoId[];
   activeSidewalkCameo: ActiveSidewalkCameo | null;
   activeVip: ActiveVipVisit | null;
@@ -275,4 +320,3 @@ export interface GameState {
   totalRentCollected: number;
   totalVipsServed: number;
 }
-

@@ -5,13 +5,16 @@ import {
   FloatingText,
   HotelId,
   QueuedBanner,
+  RoomDecorId,
   RoomId,
   RoomInstance,
   StreetEventId,
+  VipId,
 } from './game/types';
-import { HOTELS, ROOMS, STREET_EVENTS, VIPS } from './game/data';
+import { HOTELS, ROOM_DECORS, ROOMS, STREET_EVENTS, VIPS } from './game/data';
 import {
   gameStore,
+  getHotelColumnCount,
   getHotelFloorCount,
   isSlotOccupied,
   useGameState,
@@ -48,10 +51,18 @@ export default function App() {
     return new URLSearchParams(window.location.search).get('debug') === '1';
   }, []);
 
+  useEffect(() => {
+    if (!isDebugMode || typeof window === 'undefined') return;
+    const satParam = new URLSearchParams(window.location.search).get('sat');
+    if (satParam && /^\d+$/.test(satParam)) {
+      document.documentElement.style.setProperty('--sat', `${satParam}px`);
+    }
+  }, [isDebugMode]);
+
   const [buildTarget, setBuildTarget] = useState<{
     hotelId: HotelId;
     floorIndex: number;
-    slotIndex: 0 | 1;
+    slotIndex: number;
   } | null>(null);
   const [inspectingRoomUid, setInspectingRoomUid] = useState<string | null>(null);
   const [zoomedRoomUid, setZoomedRoomUid] = useState<string | null>(null);
@@ -266,10 +277,11 @@ export default function App() {
   );
 
   const findFirstOpenSlot = useCallback(
-    (hotelId: HotelId): { floorIndex: number; slotIndex: 0 | 1 } | null => {
+    (hotelId: HotelId): { floorIndex: number; slotIndex: number } | null => {
       const floors = getHotelFloorCount(state, hotelId);
+      const cols = getHotelColumnCount(hotelId);
       for (let f = 0; f < floors; f++) {
-        for (const s of [0, 1] as const) {
+        for (let s = 0; s < cols; s++) {
           if (!isSlotOccupied(state, hotelId, f, s)) {
             return { floorIndex: f, slotIndex: s };
           }
@@ -291,7 +303,7 @@ export default function App() {
     setBuildTarget({ hotelId, floorIndex: slot.floorIndex, slotIndex: slot.slotIndex });
   };
 
-  const handleTapEmptySlot = (floorIndex: number, slotIndex: 0 | 1) => {
+  const handleTapEmptySlot = (floorIndex: number, slotIndex: number) => {
     if (state.activeView === 'power_co') return;
     if (movingRoomUid) {
       const moved = gameStore.moveRoom(movingRoomUid, floorIndex, slotIndex);
@@ -593,7 +605,7 @@ export default function App() {
             onUnlockHotel={(id) => {
               if (gameStore.unlockHotel(id)) {
                 sfx.playOpen();
-                spawnFloatingText('GRAND PALACE OPEN!', '#FDE047');
+                spawnFloatingText(`${HOTELS[id].shortName.toUpperCase()} OPEN!`, '#FDE047');
                 enqueueBanner({
                   kind: 'unlock',
                   title: 'NEW HOTEL UNLOCKED!',
@@ -627,14 +639,22 @@ export default function App() {
         {/* QA Debug Strip (only when ?debug=1 is in URL) */}
         {isDebugMode && (
           <div
-            className="relative z-40 flex items-center justify-between gap-1 px-1.5 py-1 bg-[#2D1E1A] text-white text-[10px] font-bold"
+            className="relative z-40 flex items-center justify-between gap-1 px-1.5 py-1 bg-[#2D1E1A] text-white text-[10px] font-bold overflow-x-auto no-scrollbar"
             data-testid="debug-bar"
           >
             <button
               type="button"
+              data-testid="debug-v14"
+              onClick={() => gameStore.debugSetupV14Showcase()}
+              className="px-1.5 py-1 rounded bg-[#F472B6] text-[#2D1E1A] font-black cursor-pointer shrink-0"
+            >
+              v1.4
+            </button>
+            <button
+              type="button"
               data-testid="debug-cash"
               onClick={() => gameStore.addCash(2500)}
-              className="px-1.5 py-1 rounded bg-[#22C55E] text-[#2D1E1A] font-black cursor-pointer"
+              className="px-1.5 py-1 rounded bg-[#22C55E] text-[#2D1E1A] font-black cursor-pointer shrink-0"
             >
               +$2500
             </button>
@@ -642,7 +662,7 @@ export default function App() {
               type="button"
               data-testid="debug-gold"
               onClick={() => gameStore.addGoldBars(10)}
-              className="px-1.5 py-1 rounded bg-[#F59E0B] text-[#2D1E1A] font-black cursor-pointer"
+              className="px-1.5 py-1 rounded bg-[#F59E0B] text-[#2D1E1A] font-black cursor-pointer shrink-0"
             >
               +10G
             </button>
@@ -650,7 +670,7 @@ export default function App() {
               type="button"
               data-testid="debug-vip"
               onClick={() => gameStore.trySpawnVip()}
-              className="px-1.5 py-1 rounded bg-[#FACC15] text-[#2D1E1A] font-black cursor-pointer"
+              className="px-1.5 py-1 rounded bg-[#FACC15] text-[#2D1E1A] font-black cursor-pointer shrink-0"
             >
               VIP
             </button>
@@ -663,7 +683,7 @@ export default function App() {
                   true
                 )
               }
-              className="px-1.5 py-1 rounded bg-[#34D399] text-[#2D1E1A] font-black cursor-pointer"
+              className="px-1.5 py-1 rounded bg-[#34D399] text-[#2D1E1A] font-black cursor-pointer shrink-0"
             >
               Cameo
             </button>
@@ -671,7 +691,7 @@ export default function App() {
               type="button"
               data-testid="debug-chance"
               onClick={() => gameStore.triggerChanceCardReady()}
-              className="px-1.5 py-1 rounded bg-[#A855F7] text-white font-black cursor-pointer"
+              className="px-1.5 py-1 rounded bg-[#A855F7] text-white font-black cursor-pointer shrink-0"
             >
               Chance
             </button>
@@ -679,7 +699,7 @@ export default function App() {
               type="button"
               data-testid="debug-burglar"
               onClick={() => gameStore.trySpawnBurglar()}
-              className="px-1.5 py-1 rounded bg-[#EF4444] text-white font-black cursor-pointer"
+              className="px-1.5 py-1 rounded bg-[#EF4444] text-white font-black cursor-pointer shrink-0"
             >
               Burglar
             </button>
@@ -687,7 +707,7 @@ export default function App() {
               type="button"
               data-testid="debug-bills"
               onClick={() => setDebugBillTrigger((n) => n + 1)}
-              className="px-1.5 py-1 rounded bg-[#38BDF8] text-[#2D1E1A] font-black cursor-pointer"
+              className="px-1.5 py-1 rounded bg-[#38BDF8] text-[#2D1E1A] font-black cursor-pointer shrink-0"
             >
               Bills
             </button>
@@ -695,7 +715,7 @@ export default function App() {
               type="button"
               data-testid="debug-reset"
               onClick={() => gameStore.resetSave()}
-              className="px-1.5 py-1 rounded bg-[#E5E7EB] text-[#2D1E1A] font-black cursor-pointer"
+              className="px-1.5 py-1 rounded bg-[#E5E7EB] text-[#2D1E1A] font-black cursor-pointer shrink-0"
             >
               Reset
             </button>
@@ -767,6 +787,32 @@ export default function App() {
                 spawnFloatingText(`★${inspectingRoom.star + 1} UPGRADE!`, '#FDE047');
               }
             }}
+            onMergeRooms={() => {
+              const merged = gameStore.mergeRooms(inspectingRoom.uid);
+              if (merged) {
+                setInspectingRoomUid(merged.uid);
+                sfx.playVipFanfare();
+                const mergedDef = ROOMS[merged.roomId];
+                spawnFloatingText(`✨ ${mergedDef.shortName.toUpperCase()}!`, '#FDE047');
+                enqueueBanner({
+                  kind: 'unlock',
+                  title: 'COMBO VENUE UNLOCKED!',
+                  subtitle: `${mergedDef.name} (+40% Rent Payout)!`,
+                  hotelId: merged.hotelId,
+                });
+              }
+            }}
+            onSelectDecor={(decorId: RoomDecorId) => {
+              const res = gameStore.unlockOrEquipRoomDecor(inspectingRoom.uid, decorId);
+              if (res.ok) {
+                if (res.purchased) {
+                  sfx.playOpen();
+                  spawnFloatingText(`${ROOM_DECORS[decorId].name}! +10%`, '#FDE047');
+                } else {
+                  sfx.playPaint();
+                }
+              }
+            }}
             onZoomIn={() => {
               setZoomedRoomUid(inspectingRoom.uid);
               setInspectingRoomUid(null);
@@ -810,7 +856,21 @@ export default function App() {
         )}
 
         {guestbookOpen && (
-          <VipGuestbookModal state={state} onClose={() => setGuestbookOpen(false)} />
+          <VipGuestbookModal
+            state={state}
+            onUnlockVipAlt={(vipId: VipId) => {
+              if (gameStore.unlockVipAltOutfit(vipId)) {
+                sfx.playVipFanfare();
+                spawnFloatingText('✨ DELUXE OUTFIT UNLOCKED!', '#FDE047');
+              }
+            }}
+            onToggleVipAlt={(vipId: VipId) => {
+              if (gameStore.toggleVipAltOutfit(vipId)) {
+                sfx.playPaint();
+              }
+            }}
+            onClose={() => setGuestbookOpen(false)}
+          />
         )}
 
         {settingsOpen && (

@@ -2,15 +2,20 @@ import { useSyncExternalStore } from 'react';
 import {
   CAMEO_LIST,
   CAMEOS,
+  COMBO_RECIPES,
+  HOTEL_IDS,
   HOTELS,
   MAX_EXTRA_FLOORS,
   POWER_SURGE_COST_GOLD,
   POWER_SURGE_DURATION_MS,
   PROPERTY_ORDER,
+  ROOM_DECORS,
   ROOMS,
   RUSH_BOOST_DURATION_MS,
   STAR_RENT_MULTIPLIER,
   STREET_EVENTS,
+  VIP_ALT_OUTFIT_COST_GOLD,
+  VIP_ALT_TIP_BONUS_PCT,
   VIP_RENT_BONUS_PCT,
   VIPS,
   getExtraFloorCost,
@@ -31,10 +36,12 @@ import {
   CameoDefinition,
   CameoId,
   ChanceCardOutcome,
+  ComboRecipe,
   GameState,
   HotelId,
   OfflineEarningsReport,
   PropertyId,
+  RoomDecorId,
   RoomId,
   RoomInstance,
   StreetEventId,
@@ -67,6 +74,10 @@ export function getHotelFloorCount(state: GameState, hotelId: HotelId): number {
   return HOTELS[hotelId].floors + (state.extraFloors?.[hotelId] ?? 0);
 }
 
+export function getHotelColumnCount(hotelId: HotelId): number {
+  return HOTELS[hotelId].columns;
+}
+
 export function isPowerSurgeActive(state: GameState, now = Date.now()): boolean {
   return (state.powerSurgeUntil ?? 0) > now;
 }
@@ -97,7 +108,7 @@ export function getStreetEventRentMult(
 }
 
 export function hasPhotoOpActive(state: GameState, now = Date.now()): boolean {
-  for (const hotelId of ['sunset_inn', 'grand_palace'] as HotelId[]) {
+  for (const hotelId of HOTEL_IDS) {
     const ev = getActiveStreetEvent(state, hotelId, now);
     if (ev && ev.id === 'photo_op') return true;
   }
@@ -108,7 +119,12 @@ export function getUniqueOpenRoomTypes(state: GameState): Set<RoomId> {
   const set = new Set<RoomId>();
   for (const r of state.rooms) {
     if (r.state === 'open') {
-      set.add(r.roomId);
+      const def = ROOMS[r.roomId];
+      if (def?.sourceRoomIds) {
+        for (const src of def.sourceRoomIds) set.add(src);
+      } else {
+        set.add(r.roomId);
+      }
     }
   }
   return set;
@@ -116,13 +132,22 @@ export function getUniqueOpenRoomTypes(state: GameState): Set<RoomId> {
 
 export function getRecruitedCameosForRoom(state: GameState, roomId: RoomId): CameoDefinition[] {
   const recruited = state.recruitedCameos ?? [];
+  const def = ROOMS[roomId];
   return recruited
     .map((id) => CAMEOS[id])
-    .filter((c): c is CameoDefinition => Boolean(c) && c.roomId === roomId);
+    .filter(
+      (c): c is CameoDefinition =>
+        Boolean(c) && (c.roomId === roomId || Boolean(def?.preservedCameos?.includes(c.id)))
+    );
 }
 
 export function getRoomCameoBonusPct(state: GameState, roomId: RoomId): number {
   return getRecruitedCameosForRoom(state, roomId).reduce((sum, c) => sum + c.rentBonusPct, 0);
+}
+
+export function getRoomDecorBonusPct(room: RoomInstance): number {
+  const decorId = room.decor ?? 'classic';
+  return ROOM_DECORS[decorId]?.rentBonusPct ?? 0;
 }
 
 export function getRoomRentPayout(state: GameState, room: RoomInstance): number {
@@ -130,8 +155,9 @@ export function getRoomRentPayout(state: GameState, room: RoomInstance): number 
   const starMult = STAR_RENT_MULTIPLIER[room.star];
   const vipMult = 1 + state.discoveredVips.length * (VIP_RENT_BONUS_PCT / 100);
   const cameoMult = 1 + getRoomCameoBonusPct(state, room.roomId) / 100;
+  const decorMult = 1 + getRoomDecorBonusPct(room) / 100;
   const eventMult = getStreetEventRentMult(state, room.hotelId);
-  return Math.round(def.baseRent * starMult * vipMult * cameoMult * eventMult);
+  return Math.round(def.baseRent * starMult * vipMult * cameoMult * decorMult * eventMult);
 }
 
 export function getOpenRooms(state: GameState): RoomInstance[] {
@@ -144,21 +170,33 @@ export function getReadyRentRooms(state: GameState): RoomInstance[] {
   );
 }
 
+export function getRoomAtCell(
+  state: GameState,
+  hotelId: HotelId,
+  floorIndex: number,
+  colIndex: number,
+  excludeUid?: string
+): RoomInstance | null {
+  for (const r of state.rooms) {
+    if (r.uid === excludeUid) continue;
+    if (r.hotelId !== hotelId) continue;
+    const def = ROOMS[r.roomId];
+    if (!def) continue;
+    const inFloor = floorIndex >= r.floorIndex && floorIndex < r.floorIndex + def.height;
+    const inCol = colIndex >= r.slotIndex && colIndex < r.slotIndex + def.width;
+    if (inFloor && inCol) return r;
+  }
+  return null;
+}
+
 export function isSlotOccupied(
   state: GameState,
   hotelId: HotelId,
   floorIndex: number,
-  slotIndex: 0 | 1,
+  slotIndex: number,
   excludeUid?: string
 ): boolean {
-  for (const r of state.rooms) {
-    if (r.uid === excludeUid) continue;
-    if (r.hotelId !== hotelId || r.floorIndex !== floorIndex) continue;
-    const def = ROOMS[r.roomId];
-    if (def.kind === 'attraction') return true;
-    if (r.slotIndex === slotIndex) return true;
-  }
-  return false;
+  return getRoomAtCell(state, hotelId, floorIndex, slotIndex, excludeUid) !== null;
 }
 
 export function isFloorEmpty(
@@ -167,9 +205,107 @@ export function isFloorEmpty(
   floorIndex: number,
   excludeUid?: string
 ): boolean {
-  return !state.rooms.some(
-    (r) => r.uid !== excludeUid && r.hotelId === hotelId && r.floorIndex === floorIndex
-  );
+  const cols = HOTELS[hotelId].columns;
+  for (let c = 0; c < cols; c++) {
+    if (isSlotOccupied(state, hotelId, floorIndex, c, excludeUid)) return false;
+  }
+  return true;
+}
+
+export function canPlaceRoomAt(
+  state: GameState,
+  hotelId: HotelId,
+  floorIndex: number,
+  slotIndex: number,
+  roomId: RoomId,
+  excludeUid?: string
+): boolean {
+  const def = ROOMS[roomId];
+  const hotel = HOTELS[hotelId];
+  if (!def || !hotel) return false;
+  const totalFloors = getHotelFloorCount(state, hotelId);
+  if (slotIndex < 0 || slotIndex + def.width > hotel.columns) return false;
+  if (floorIndex < 0 || floorIndex + def.height > totalFloors) return false;
+
+  for (let df = 0; df < def.height; df++) {
+    for (let dc = 0; dc < def.width; dc++) {
+      if (isSlotOccupied(state, hotelId, floorIndex + df, slotIndex + dc, excludeUid)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+/**
+ * Resolves a valid placement origin covering the tapped (floorIndex, slotIndex),
+ * automatically shifting left by 1 for 2-wide rooms or down by 1 for 2-tall rooms
+ * when tapped near a wall/roof or adjacent room.
+ */
+export function resolvePlacementOrigin(
+  state: GameState,
+  hotelId: HotelId,
+  floorIndex: number,
+  slotIndex: number,
+  roomId: RoomId,
+  excludeUid?: string
+): { floorIndex: number; slotIndex: number } | null {
+  const def = ROOMS[roomId];
+  if (!def) return null;
+
+  if (canPlaceRoomAt(state, hotelId, floorIndex, slotIndex, roomId, excludeUid)) {
+    return { floorIndex, slotIndex };
+  }
+  if (def.width === 2 && slotIndex > 0) {
+    if (canPlaceRoomAt(state, hotelId, floorIndex, slotIndex - 1, roomId, excludeUid)) {
+      return { floorIndex, slotIndex: slotIndex - 1 };
+    }
+  }
+  if (def.height === 2 && floorIndex > 0) {
+    if (canPlaceRoomAt(state, hotelId, floorIndex - 1, slotIndex, roomId, excludeUid)) {
+      return { floorIndex: floorIndex - 1, slotIndex };
+    }
+  }
+  return null;
+}
+
+/**
+ * Finds an adjacent same-floor ★3 room that can merge with `room` into a Combo Venue.
+ */
+export function findMergeablePartner(
+  state: GameState,
+  room: RoomInstance
+): { partner: RoomInstance; recipe: ComboRecipe } | null {
+  if (room.state !== 'open' || room.star !== 3) return null;
+  if (room.fireTapsRemaining && room.fireTapsRemaining > 0) return null;
+  const defA = ROOMS[room.roomId];
+  if (!defA || defA.height !== 1 || defA.isCombo) return null;
+
+  for (const candidate of state.rooms) {
+    if (candidate.uid === room.uid) continue;
+    if (candidate.hotelId !== room.hotelId || candidate.floorIndex !== room.floorIndex) continue;
+    if (candidate.state !== 'open' || candidate.star !== 3) continue;
+    if (candidate.fireTapsRemaining && candidate.fireTapsRemaining > 0) continue;
+
+    const defB = ROOMS[candidate.roomId];
+    if (!defB || defB.height !== 1 || defB.isCombo) continue;
+
+    // Directly side-by-side on the same floor
+    const adjacent =
+      room.slotIndex + defA.width === candidate.slotIndex ||
+      candidate.slotIndex + defB.width === room.slotIndex;
+    if (!adjacent) continue;
+
+    const recipe = COMBO_RECIPES.find(
+      (rec) =>
+        (rec.ingredients[0] === room.roomId && rec.ingredients[1] === candidate.roomId) ||
+        (rec.ingredients[1] === room.roomId && rec.ingredients[0] === candidate.roomId)
+    );
+    if (recipe) {
+      return { partner: candidate, recipe };
+    }
+  }
+  return null;
 }
 
 class GameStore {
@@ -364,7 +500,7 @@ class GameStore {
     // Expire ended street events cleanly
     let nextStreetEvents = s.activeStreetEvents ?? {};
     let streetEventsChanged = false;
-    for (const hid of ['sunset_inn', 'grand_palace'] as HotelId[]) {
+    for (const hid of HOTEL_IDS) {
       const ev = nextStreetEvents[hid];
       if (ev && now >= ev.endsAt) {
         if (!streetEventsChanged) {
@@ -534,7 +670,8 @@ class GameStore {
   public buyExtraFloor(hotelId: HotelId): boolean {
     if (!this.state.unlockedHotels?.[hotelId]) return false;
     const currentExtra = this.state.extraFloors?.[hotelId] ?? 0;
-    if (currentExtra >= MAX_EXTRA_FLOORS) return false;
+    const maxExtra = HOTELS[hotelId].maxExtraFloors ?? MAX_EXTRA_FLOORS;
+    if (currentExtra >= maxExtra) return false;
     const cost = getExtraFloorCost(currentExtra);
     if (cost === null || this.state.goldBars < cost) return false;
 
@@ -545,6 +682,8 @@ class GameStore {
         extraFloors: {
           sunset_inn: prev.extraFloors?.sunset_inn ?? 0,
           grand_palace: prev.extraFloors?.grand_palace ?? 0,
+          boardwalk_pier: prev.extraFloors?.boardwalk_pier ?? 0,
+          mega_resort: prev.extraFloors?.mega_resort ?? 0,
           [hotelId]: currentExtra + 1,
         },
       }),
@@ -601,26 +740,23 @@ class GameStore {
   public placeRoom(
     hotelId: HotelId,
     floorIndex: number,
-    slotIndex: 0 | 1,
+    slotIndex: number,
     roomId: RoomId
   ): boolean {
     const def = ROOMS[roomId];
+    if (!def || def.isCombo) return false;
     if (!this.state.unlockedHotels[hotelId]) return false;
-    if (floorIndex < 0 || floorIndex >= getHotelFloorCount(this.state, hotelId)) return false;
     if (this.state.cash < def.cost) return false;
 
-    if (def.kind === 'attraction') {
-      if (!isFloorEmpty(this.state, hotelId, floorIndex)) return false;
-    } else {
-      if (isSlotOccupied(this.state, hotelId, floorIndex, slotIndex)) return false;
-    }
+    const origin = resolvePlacementOrigin(this.state, hotelId, floorIndex, slotIndex, roomId);
+    if (!origin) return false;
 
     const newRoom: RoomInstance = {
       uid: makeUid(),
       roomId,
       hotelId,
-      floorIndex,
-      slotIndex: def.kind === 'attraction' ? 0 : slotIndex,
+      floorIndex: origin.floorIndex,
+      slotIndex: origin.slotIndex,
       star: 1,
       state: 'framing',
       progress: 0,
@@ -759,20 +895,18 @@ class GameStore {
     return refund;
   }
 
-  public moveRoom(uid: string, targetFloorIndex: number, targetSlotIndex: 0 | 1): boolean {
+  public moveRoom(uid: string, targetFloorIndex: number, targetSlotIndex: number): boolean {
     const room = this.state.rooms.find((r) => r.uid === uid);
     if (!room) return false;
-    if (targetFloorIndex < 0 || targetFloorIndex >= getHotelFloorCount(this.state, room.hotelId)) {
-      return false;
-    }
-    const def = ROOMS[room.roomId];
-    if (def.kind === 'attraction') {
-      if (!isFloorEmpty(this.state, room.hotelId, targetFloorIndex, uid)) return false;
-    } else {
-      if (isSlotOccupied(this.state, room.hotelId, targetFloorIndex, targetSlotIndex, uid)) {
-        return false;
-      }
-    }
+    const origin = resolvePlacementOrigin(
+      this.state,
+      room.hotelId,
+      targetFloorIndex,
+      targetSlotIndex,
+      room.roomId,
+      uid
+    );
+    if (!origin) return false;
 
     this.updateState(
       (prev) => ({
@@ -781,8 +915,8 @@ class GameStore {
           r.uid === uid
             ? {
                 ...r,
-                floorIndex: targetFloorIndex,
-                slotIndex: def.kind === 'attraction' ? 0 : targetSlotIndex,
+                floorIndex: origin.floorIndex,
+                slotIndex: origin.slotIndex,
               }
             : r
         ),
@@ -871,7 +1005,13 @@ class GameStore {
     if (!room) return null;
 
     const vip = VIPS[visit.vipId];
-    const cashTip = getRoomRentPayout(this.state, room) * 4;
+    const wearingDeluxe = Boolean(
+      vip.altAssetFile && this.state.equippedVipAlts?.includes(vip.id)
+    );
+    const baseTip = getRoomRentPayout(this.state, room) * 4;
+    const cashTip = wearingDeluxe
+      ? Math.round(baseTip * (1 + VIP_ALT_TIP_BONUS_PCT / 100))
+      : baseTip;
     const goldBars = vip.goldBarReward;
     const newlyDiscovered = !this.state.discoveredVips.includes(vip.id);
 
@@ -1209,6 +1349,323 @@ class GameStore {
 
   public addGoldBars(amount: number): void {
     this.updateState((prev) => ({ ...prev, goldBars: prev.goldBars + amount }), true);
+  }
+
+  public mergeRooms(roomUid: string): RoomInstance | null {
+    const room = this.state.rooms.find((r) => r.uid === roomUid);
+    if (!room) return null;
+    const match = findMergeablePartner(this.state, room);
+    if (!match) return null;
+
+    const { partner, recipe } = match;
+    const minSlot = Math.min(room.slotIndex, partner.slotIndex);
+    const mergedUnlockedDecors = Array.from(
+      new Set([...(room.unlockedDecors ?? []), ...(partner.unlockedDecors ?? [])])
+    );
+    const activeDecor =
+      room.decor && room.decor !== 'classic'
+        ? room.decor
+        : partner.decor && partner.decor !== 'classic'
+          ? partner.decor
+          : undefined;
+
+    const mergedRoom: RoomInstance = {
+      uid: makeUid(),
+      roomId: recipe.resultRoomId,
+      hotelId: room.hotelId,
+      floorIndex: room.floorIndex,
+      slotIndex: minSlot,
+      star: 3,
+      state: 'open',
+      progress: 0,
+      rentReady: false,
+      decor: activeDecor,
+      unlockedDecors: mergedUnlockedDecors.length > 0 ? mergedUnlockedDecors : undefined,
+    };
+
+    const removeSet = new Set([room.uid, partner.uid]);
+    this.updateState(
+      (prev) => ({
+        ...prev,
+        rooms: [...prev.rooms.filter((r) => !removeSet.has(r.uid)), mergedRoom],
+        discoveredCombos: Array.from(
+          new Set([...(prev.discoveredCombos ?? []), recipe.resultRoomId])
+        ),
+        activeVip:
+          prev.activeVip && removeSet.has(prev.activeVip.roomUid)
+            ? { ...prev.activeVip, roomUid: mergedRoom.uid }
+            : prev.activeVip,
+        activeBurglar:
+          prev.activeBurglar && removeSet.has(prev.activeBurglar.roomUid)
+            ? null
+            : prev.activeBurglar,
+      }),
+      true
+    );
+    this.emitEffect({ type: 'confetti' });
+    return mergedRoom;
+  }
+
+  public unlockVipAltOutfit(vipId: VipId): boolean {
+    const vip = VIPS[vipId];
+    if (!vip || !vip.altAssetFile) return false;
+    if (!this.state.discoveredVips.includes(vipId)) return false;
+    if ((this.state.unlockedVipAlts ?? []).includes(vipId)) return true;
+    if (this.state.goldBars < VIP_ALT_OUTFIT_COST_GOLD) return false;
+
+    this.updateState(
+      (prev) => ({
+        ...prev,
+        goldBars: prev.goldBars - VIP_ALT_OUTFIT_COST_GOLD,
+        unlockedVipAlts: Array.from(new Set([...(prev.unlockedVipAlts ?? []), vipId])),
+        equippedVipAlts: Array.from(new Set([...(prev.equippedVipAlts ?? []), vipId])),
+      }),
+      true
+    );
+    this.emitEffect({ type: 'confetti' });
+    return true;
+  }
+
+  public toggleVipAltOutfit(vipId: VipId): boolean {
+    if (!(this.state.unlockedVipAlts ?? []).includes(vipId)) return false;
+    const isEquipped = (this.state.equippedVipAlts ?? []).includes(vipId);
+    this.updateState(
+      (prev) => ({
+        ...prev,
+        equippedVipAlts: isEquipped
+          ? (prev.equippedVipAlts ?? []).filter((id) => id !== vipId)
+          : Array.from(new Set([...(prev.equippedVipAlts ?? []), vipId])),
+      }),
+      true
+    );
+    return true;
+  }
+
+  public unlockOrEquipRoomDecor(
+    roomUid: string,
+    decorId: RoomDecorId
+  ): { ok: boolean; purchased: boolean } {
+    const room = this.state.rooms.find((r) => r.uid === roomUid);
+    const def = ROOM_DECORS[decorId];
+    if (!room || !def || room.state !== 'open') return { ok: false, purchased: false };
+
+    if (decorId === 'classic') {
+      this.updateState(
+        (prev) => ({
+          ...prev,
+          rooms: prev.rooms.map((r) => (r.uid === roomUid ? { ...r, decor: undefined } : r)),
+        }),
+        true
+      );
+      return { ok: true, purchased: false };
+    }
+
+    const alreadyUnlocked = Boolean(room.unlockedDecors?.includes(decorId));
+    if (alreadyUnlocked) {
+      this.updateState(
+        (prev) => ({
+          ...prev,
+          rooms: prev.rooms.map((r) => (r.uid === roomUid ? { ...r, decor: decorId } : r)),
+        }),
+        true
+      );
+      return { ok: true, purchased: false };
+    }
+
+    if (this.state.goldBars < def.costGold) return { ok: false, purchased: false };
+
+    this.updateState(
+      (prev) => ({
+        ...prev,
+        goldBars: prev.goldBars - def.costGold,
+        rooms: prev.rooms.map((r) =>
+          r.uid === roomUid
+            ? {
+                ...r,
+                decor: decorId,
+                unlockedDecors: Array.from(new Set([...(r.unlockedDecors ?? []), decorId])),
+              }
+            : r
+        ),
+      }),
+      true
+    );
+    this.emitEffect({ type: 'confetti' });
+    return { ok: true, purchased: true };
+  }
+
+  public debugSetupV14Showcase(): void {
+    const now = Date.now();
+    this.updateState(
+      (prev) => {
+        const baseVips: VipId[] = Array.from(
+          new Set<VipId>([
+            ...prev.discoveredVips,
+            'pedro',
+            'sabrina',
+            'elvis',
+            'gordon',
+            'melanie',
+            'taylor',
+            'dolly',
+            'pops',
+            'willyham',
+            'keanu',
+            'snoop',
+            'dwayne',
+            'mj',
+            'kim',
+          ])
+        );
+
+        // Keep existing Sunset Inn & Grand Palace rooms, add showcase rooms on Boardwalk Pier & Mega-Resort
+        const keepRooms = prev.rooms.filter(
+          (r) => r.hotelId !== 'boardwalk_pier' && r.hotelId !== 'mega_resort'
+        );
+        const showcaseRooms: RoomInstance[] = [
+          // Boardwalk Pier Resort (3-wide): ready-to-merge ★3 Bucks Roastery + ★3 Test Kitchen + 2-Tall Mega Aquarium + Almond's Cat Cafe + Dollhouse Cloud
+          {
+            uid: 'dbg_bw_bucks',
+            roomId: 'bucks_roastery',
+            hotelId: 'boardwalk_pier',
+            floorIndex: 0,
+            slotIndex: 0,
+            star: 3,
+            state: 'open',
+            progress: 0.4,
+            rentReady: false,
+          },
+          {
+            uid: 'dbg_bw_kitchen',
+            roomId: 'test_kitchen',
+            hotelId: 'boardwalk_pier',
+            floorIndex: 0,
+            slotIndex: 1,
+            star: 3,
+            state: 'open',
+            progress: 0.6,
+            rentReady: false,
+            decor: 'fairy_lights',
+            unlockedDecors: ['fairy_lights'],
+          },
+          {
+            uid: 'dbg_bw_aquarium',
+            roomId: 'mega_aquarium',
+            hotelId: 'boardwalk_pier',
+            floorIndex: 0,
+            slotIndex: 2,
+            star: 2,
+            state: 'open',
+            progress: 0.5,
+            rentReady: false,
+            decor: 'neon_trim',
+            unlockedDecors: ['neon_trim'],
+          },
+          {
+            uid: 'dbg_bw_wac',
+            roomId: 'wacdonalds_bar',
+            hotelId: 'boardwalk_pier',
+            floorIndex: 1,
+            slotIndex: 0,
+            star: 2,
+            state: 'open',
+            progress: 0.3,
+            rentReady: false,
+          },
+          {
+            uid: 'dbg_bw_brick',
+            roomId: 'bricktopia_shop',
+            hotelId: 'boardwalk_pier',
+            floorIndex: 1,
+            slotIndex: 1,
+            star: 2,
+            state: 'open',
+            progress: 0.7,
+            rentReady: false,
+          },
+          // Starlight Mega-Resort (4-wide): 2-Tall Grand Theater + 2-Tall Trampoline Park + Merged Combo + Brand Lounge
+          {
+            uid: 'dbg_mr_theater',
+            roomId: 'grand_theater',
+            hotelId: 'mega_resort',
+            floorIndex: 0,
+            slotIndex: 0,
+            star: 3,
+            state: 'open',
+            progress: 0.45,
+            rentReady: false,
+            decor: 'royal_velvet',
+            unlockedDecors: ['royal_velvet'],
+          },
+          {
+            uid: 'dbg_mr_cat_bakery',
+            roomId: 'combo_cat_bakery',
+            hotelId: 'mega_resort',
+            floorIndex: 0,
+            slotIndex: 1,
+            star: 3,
+            state: 'open',
+            progress: 0.65,
+            rentReady: false,
+            decor: 'fairy_lights',
+            unlockedDecors: ['fairy_lights'],
+          },
+          {
+            uid: 'dbg_mr_trampoline',
+            roomId: 'trampoline_park',
+            hotelId: 'mega_resort',
+            floorIndex: 0,
+            slotIndex: 3,
+            star: 2,
+            state: 'open',
+            progress: 0.25,
+            rentReady: false,
+          },
+          {
+            uid: 'dbg_mr_ikeyuh',
+            roomId: 'ikeyuh_lounge',
+            hotelId: 'mega_resort',
+            floorIndex: 1,
+            slotIndex: 1,
+            star: 2,
+            state: 'open',
+            progress: 0.55,
+            rentReady: false,
+          },
+          {
+            uid: 'dbg_mr_saloon',
+            roomId: 'goldrush_saloon',
+            hotelId: 'mega_resort',
+            floorIndex: 1,
+            slotIndex: 2,
+            star: 3,
+            state: 'open',
+            progress: 0.8,
+            rentReady: false,
+          },
+        ];
+
+        return {
+          ...prev,
+          ribbonCut: true,
+          cash: Math.max(prev.cash, 75000),
+          goldBars: Math.max(prev.goldBars, 40),
+          unlockedHotels: {
+            sunset_inn: true,
+            grand_palace: true,
+            boardwalk_pier: true,
+            mega_resort: true,
+          },
+          discoveredVips: baseVips,
+          discoveredCombos: Array.from(new Set([...(prev.discoveredCombos ?? []), 'combo_cat_bakery'])),
+          recruitedCameos: Array.from(new Set([...(prev.recruitedCameos ?? []), 'almond'])),
+          rooms: [...keepRooms, ...showcaseRooms],
+          activeView: 'boardwalk_pier',
+          lastSavedAt: now,
+        };
+      },
+      true
+    );
   }
 
   public resetSave(): void {

@@ -1,7 +1,7 @@
 import React from 'react';
 import { ChevronLeft, ChevronRight, Hammer, Coins } from 'lucide-react';
 import { GameState } from '../game/types';
-import { HOTELS } from '../game/data';
+import { HOTELS, PROPERTY_ORDER } from '../game/data';
 import { getOpenRooms, getReadyRentRooms } from '../game/store';
 
 interface BottomBarProps {
@@ -50,7 +50,7 @@ export const BottomBar: React.FC<BottomBarProps> = ({
             {title}
           </div>
           <div className="flex items-center justify-center gap-1.5 mt-1">
-            {(['power_co', 'sunset_inn', 'grand_palace'] as const).map((id) => (
+            {PROPERTY_ORDER.map((id) => (
               <span
                 key={id}
                 className={`h-1.5 rounded-full transition-all ${
