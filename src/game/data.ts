@@ -900,6 +900,8 @@ export const WALKING_GUEST_SPRITE_FILES: string[] = [
   'guest-8.png',
   'guest-9.png',
   'guest-10.png',
+  'guest-11.png',
+  'guest-12.png',
 ];
 
 /** Maps idle character PNG filenames to their 4-frame horizontal walk-cycle strip PNGs. */
@@ -922,6 +924,8 @@ export const WALK_STRIP_MAP: Record<string, string> = {
   'guest-8.png': 'walk-guest-8.png',
   'guest-9.png': 'walk-guest-9.png',
   'guest-10.png': 'walk-guest-10.png',
+  'guest-11.png': 'walk-guest-11.png',
+  'guest-12.png': 'walk-guest-12.png',
 };
 
 export function getWalkStripForSrc(src: string): string | null {
